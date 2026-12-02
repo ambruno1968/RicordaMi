@@ -1,0 +1,489 @@
+// src/services/categoryService.ts
+// Gestione dinamica delle Categorie per Eventi e Attività (To-Do)
+// Sincronizzazione automatica bidirezionale multi-dispositivo (Google Drive + Google Calendar Metadata Mirror)
+
+export type { CategoryColorName, AppCategoryItem, CategoriesCloudPayload } from '../types/category.ts'
+import type { CategoryColorName, AppCategoryItem, CategoriesCloudPayload } from '../types/category.ts'
+import { googleClientSide } from './googleClientSide.ts'
+
+export const MAX_CATEGORIES = 15
+
+export interface CategoryStyle {
+  bg: string
+  text: string
+  border: string
+  dot: string
+  label: string
+  badge: string
+  cardGradient: string
+}
+
+export const COLOR_PALETTE: Record<
+  CategoryColorName,
+  { label: string; badge: string; dot: string; border: string; bg: string; text: string; gradient: string }
+> = {
+  teal: {
+    label: 'Acquamarina Pastello',
+    bg: 'bg-[#e6f7f5] dark:bg-teal-950/55',
+    text: 'text-teal-950 dark:text-teal-100',
+    border: 'border-teal-200 dark:border-teal-700/80',
+    dot: 'bg-teal-500 dark:bg-teal-400',
+    badge: 'bg-[#dff5f2] text-teal-950 border-teal-200 dark:bg-teal-900/60 dark:text-teal-100',
+    gradient: 'from-teal-200/40 to-teal-100/20',
+  },
+  emerald: {
+    label: 'Salvia / Menta Pastello',
+    bg: 'bg-[#e6f7ee] dark:bg-emerald-950/55',
+    text: 'text-emerald-950 dark:text-emerald-100',
+    border: 'border-emerald-200 dark:border-emerald-700/80',
+    dot: 'bg-emerald-500 dark:bg-emerald-400',
+    badge: 'bg-[#dff4e8] text-emerald-950 border-emerald-200 dark:bg-emerald-900/60 dark:text-emerald-100',
+    gradient: 'from-emerald-200/40 to-teal-100/20',
+  },
+  purple: {
+    label: 'Lavanda Pastello',
+    bg: 'bg-[#f2ecfd] dark:bg-purple-950/55',
+    text: 'text-purple-950 dark:text-purple-100',
+    border: 'border-purple-200 dark:border-purple-700/80',
+    dot: 'bg-purple-400 dark:bg-purple-400',
+    badge: 'bg-[#ece3fc] text-purple-950 border-purple-200 dark:bg-purple-900/60 dark:text-purple-100',
+    gradient: 'from-purple-200/40 to-pink-100/20',
+  },
+  indigo: {
+    label: 'Pervinca Pastello',
+    bg: 'bg-[#eceffd] dark:bg-indigo-950/55',
+    text: 'text-indigo-950 dark:text-indigo-100',
+    border: 'border-indigo-200 dark:border-indigo-700/80',
+    dot: 'bg-indigo-400 dark:bg-indigo-400',
+    badge: 'bg-[#e2e7fc] text-indigo-950 border-indigo-200 dark:bg-indigo-900/60 dark:text-indigo-100',
+    gradient: 'from-indigo-200/40 to-sky-100/20',
+  },
+  sky: {
+    label: 'Azzurro Cielo Pastello',
+    bg: 'bg-[#e6f3fe] dark:bg-sky-950/55',
+    text: 'text-sky-950 dark:text-sky-100',
+    border: 'border-sky-200 dark:border-sky-700/80',
+    dot: 'bg-sky-400 dark:bg-sky-400',
+    badge: 'bg-[#dceefe] text-sky-950 border-sky-200 dark:bg-sky-900/60 dark:text-sky-100',
+    gradient: 'from-sky-200/40 to-blue-100/20',
+  },
+  amber: {
+    label: 'Pesca / Crema Pastello',
+    bg: 'bg-[#fff5dc] dark:bg-amber-950/55',
+    text: 'text-amber-950 dark:text-amber-100',
+    border: 'border-amber-200 dark:border-amber-700/80',
+    dot: 'bg-amber-400 dark:bg-amber-400',
+    badge: 'bg-[#feefc8] text-amber-950 border-amber-200 dark:bg-amber-900/60 dark:text-amber-100',
+    gradient: 'from-amber-200/40 to-orange-100/20',
+  },
+  rose: {
+    label: 'Rosa Cipria Pastello',
+    bg: 'bg-[#fdebf0] dark:bg-rose-950/55',
+    text: 'text-rose-950 dark:text-rose-100',
+    border: 'border-rose-200 dark:border-rose-700/80',
+    dot: 'bg-rose-400 dark:bg-rose-400',
+    badge: 'bg-[#fce0e8] text-rose-950 border-rose-200 dark:bg-rose-900/60 dark:text-rose-100',
+    gradient: 'from-rose-200/40 to-pink-100/20',
+  },
+  slate: {
+    label: ' Tortora / Neutro',
+    bg: 'bg-[#f1f4f8] dark:bg-slate-800/65',
+    text: 'text-slate-800 dark:text-slate-200',
+    border: 'border-slate-200 dark:border-slate-700/80',
+    dot: 'bg-slate-400 dark:bg-slate-400',
+    badge: 'bg-[#e8edf3] text-slate-800 border-slate-200 dark:bg-slate-800 dark:text-slate-200',
+    gradient: 'from-slate-200/40 to-slate-100/20',
+  },
+}
+
+export const DEFAULT_CATEGORIES: AppCategoryItem[] = [
+  { id: 'personale', label: 'Personale', color: 'sky', isDefault: true },
+  { id: 'lavoro', label: 'Lavoro', color: 'indigo', isDefault: true },
+  { id: 'famiglia', label: 'Famiglia', color: 'rose', isDefault: true },
+  { id: 'casa_spesa', label: 'Casa & Spesa', color: 'emerald', isDefault: true },
+  { id: 'salute', label: 'Salute', color: 'teal', isDefault: true },
+  { id: 'importante', label: 'Importante', color: 'amber', isDefault: true },
+]
+
+const STORAGE_KEY = 'ricordami_custom_categories_v1'
+const META_STORAGE_KEY = 'ricordami_categories_meta_v1'
+
+type Listener = (cats: AppCategoryItem[]) => void
+const listeners = new Set<Listener>()
+
+function isSameAsDefaults(cats: AppCategoryItem[]): boolean {
+  if (!Array.isArray(cats) || cats.length !== DEFAULT_CATEGORIES.length) return false
+  return cats.every((c, idx) => {
+    const def = DEFAULT_CATEGORIES[idx]
+    return def && c.id === def.id && c.label === def.label && c.color === def.color
+  })
+}
+
+class CategoryService {
+  private categories: AppCategoryItem[] = []
+  private updatedAt: number = 0
+  private deletedIds: string[] = []
+  private explicitReset: boolean = false
+  private syncPromise: Promise<AppCategoryItem[]> | null = null
+
+  constructor() {
+    this.load()
+  }
+
+  private load() {
+    let loadedCats: AppCategoryItem[] | null = null
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          loadedCats = parsed.filter((c) => c && typeof c.id === 'string' && typeof c.label === 'string')
+        }
+      }
+    } catch {}
+
+    try {
+      const rawMeta = localStorage.getItem(META_STORAGE_KEY)
+      if (rawMeta) {
+        const meta = JSON.parse(rawMeta)
+        this.updatedAt = Number(meta.updatedAt || 0)
+        this.deletedIds = Array.isArray(meta.deletedIds) ? meta.deletedIds : []
+        this.explicitReset = Boolean(meta.explicitReset)
+      }
+    } catch {}
+
+    if (loadedCats && loadedCats.length > 0) {
+      this.categories = loadedCats
+      // Se l'utente aveva già personalizzato le categorie in v1.2.4/v1.2.5 ma non aveva ancora il timestamp meta:
+      if (this.updatedAt === 0 && !isSameAsDefaults(this.categories)) {
+        this.updatedAt = Date.now()
+        const currentIds = new Set(this.categories.map((c) => c.id))
+        this.deletedIds = DEFAULT_CATEGORIES.filter((d) => !currentIds.has(d.id)).map((d) => d.id)
+        this.saveMeta()
+      }
+      return
+    }
+
+    // Inizializzazione con le categorie default (updatedAt = 0 così cede sempre il passo a eventuali personalizzazioni cloud)
+    this.categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }))
+    this.updatedAt = 0
+    this.deletedIds = []
+    this.explicitReset = false
+    this.save(false)
+  }
+
+  private saveMeta() {
+    try {
+      localStorage.setItem(
+        META_STORAGE_KEY,
+        JSON.stringify({
+          updatedAt: this.updatedAt,
+          deletedIds: this.deletedIds,
+          explicitReset: this.explicitReset,
+        })
+      )
+    } catch {}
+  }
+
+  private buildPayload(): CategoriesCloudPayload {
+    return {
+      version: 2,
+      updatedAt: this.updatedAt,
+      categories: [...this.categories],
+      deletedIds: [...this.deletedIds],
+      explicitReset: this.explicitReset,
+    }
+  }
+
+  private save(syncCloud = true) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.categories))
+      this.saveMeta()
+    } catch {}
+    listeners.forEach((l) => l([...this.categories]))
+
+    if (syncCloud) {
+      if (googleClientSide.isConnected()) {
+        googleClientSide.saveDriveCategories(this.buildPayload()).catch((e) => {
+          console.warn('[CategoryService] Errore salvataggio automatico categorie nel cloud:', e)
+        })
+      } else {
+        fetch('/api/categories', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(this.buildPayload()),
+        }).catch(() => {})
+      }
+    }
+  }
+
+  /**
+   * Sincronizza bidirezionalmente le categorie con il Cloud (Google Drive + Google Calendar Metadata Mirror):
+   * - Evita chiamate concorrenti (mutex syncPromise)
+   * - Confronta updatedAt locale e remoto così le categorie personalizzate non vengono mai sovrascritte
+   *   dalle categorie predefinite di un dispositivo non ancora allineato.
+   */
+  public async syncWithDrive(): Promise<AppCategoryItem[]> {
+    if (this.syncPromise) {
+      return this.syncPromise
+    }
+
+    this.syncPromise = (async () => {
+      try {
+        let cloudPayload: CategoriesCloudPayload | null = null
+
+        if (googleClientSide.isConnected()) {
+          cloudPayload = await googleClientSide.getDriveCategories()
+        }
+
+        // Fallback a server locale (/api/categories) se in esecuzione in locale senza token browser
+        if (!cloudPayload) {
+          try {
+            const res = await fetch('/api/categories', {
+              cache: 'no-store',
+              signal: AbortSignal.timeout(4000),
+            })
+            if (res.ok) {
+              cloudPayload = await res.json()
+            }
+          } catch {}
+        }
+
+        if (cloudPayload && Array.isArray(cloudPayload.categories) && cloudPayload.categories.length > 0) {
+          const validCloudCats = cloudPayload.categories.filter(
+            (c) => c && typeof c.id === 'string' && typeof c.label === 'string'
+          )
+
+          if (validCloudCats.length > 0) {
+            const cloudIsUntouchedDefault =
+              isSameAsDefaults(validCloudCats) && !cloudPayload.explicitReset && cloudPayload.updatedAt === 0
+            const effectiveCloudUpdatedAt = cloudIsUntouchedDefault
+              ? 0
+              : cloudPayload.updatedAt > 0
+                ? cloudPayload.updatedAt
+                : !isSameAsDefaults(validCloudCats)
+                  ? 1000
+                  : 0
+
+            if (effectiveCloudUpdatedAt >= this.updatedAt) {
+              // Il file _categories.json su Drive è aggiornato o uguale: adotta esattamente il dataset del file
+              this.categories = [...validCloudCats]
+              this.updatedAt = effectiveCloudUpdatedAt
+              this.deletedIds = cloudPayload.deletedIds || []
+              this.explicitReset = Boolean(cloudPayload.explicitReset)
+              this.save(false)
+              return [...this.categories]
+            } else {
+              // Questo dispositivo ha personalizzazioni più recenti rispetto al file su Drive
+              let addedFromCloud = false
+              if (!this.explicitReset) {
+                const localIds = new Set(this.categories.map((c) => c.id))
+                const localDeleted = new Set(this.deletedIds)
+                for (const cloudCat of validCloudCats) {
+                  if (!localIds.has(cloudCat.id) && !localDeleted.has(cloudCat.id)) {
+                    this.categories.push(cloudCat)
+                    localIds.add(cloudCat.id)
+                    addedFromCloud = true
+                  }
+                }
+                if (addedFromCloud) {
+                  this.save(false)
+                }
+              }
+              if (googleClientSide.isConnected()) {
+                await googleClientSide.saveDriveCategories(this.buildPayload())
+              } else {
+                fetch('/api/categories', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(this.buildPayload()),
+                }).catch(() => {})
+              }
+              return [...this.categories]
+            }
+          }
+        } else if (this.categories.length > 0 && googleClientSide.isConnected()) {
+          // Nessun file nel Cloud: carica lo stato corrente
+          await googleClientSide.saveDriveCategories(this.buildPayload())
+        }
+      } catch (e) {
+        console.warn('[CategoryService] Errore durante syncWithDrive:', e)
+      } finally {
+        this.syncPromise = null
+      }
+
+      return [...this.categories]
+    })()
+
+    return this.syncPromise
+  }
+
+  public subscribe(listener: Listener): () => void {
+    listeners.add(listener)
+    listener([...this.categories])
+    return () => {
+      listeners.delete(listener)
+    }
+  }
+
+  public getCategories(): AppCategoryItem[] {
+    return [...this.categories]
+  }
+
+  public hasCategory(idOrLabel: string): boolean {
+    const lower = idOrLabel.toLowerCase().trim()
+    return this.categories.some((c) => c.id.toLowerCase() === lower || c.label.toLowerCase() === lower)
+  }
+
+  public addCategory(label: string, color: CategoryColorName = 'teal'): AppCategoryItem {
+    const trimmed = label.trim()
+    const id =
+      trimmed
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '_')
+        .replace(/_+/g, '_')
+        .slice(0, 24) || `cat_${Date.now()}`
+
+    this.deletedIds = this.deletedIds.filter((d) => d !== id)
+    this.explicitReset = false
+    this.updatedAt = Date.now()
+
+    // Se esiste già con questo ID, aggiornalo
+    const existingIndex = this.categories.findIndex((c) => c.id === id)
+    if (existingIndex >= 0) {
+      this.categories[existingIndex].label = trimmed
+      this.categories[existingIndex].color = color
+      this.save(true)
+      return this.categories[existingIndex]
+    }
+
+    if (this.categories.length >= MAX_CATEGORIES) {
+      throw new Error('Bisogna cancellarne una per crearne una nuova')
+    }
+
+    const newCat: AppCategoryItem = {
+      id,
+      label: trimmed,
+      color,
+      isDefault: false,
+    }
+    this.categories.push(newCat)
+    this.save(true)
+    return newCat
+  }
+
+  public updateCategory(id: string, newLabel: string, newColor?: CategoryColorName): AppCategoryItem | null {
+    const trimmed = newLabel.trim()
+    if (!trimmed) return null
+
+    const index = this.categories.findIndex((c) => c.id === id)
+    if (index === -1) return null
+
+    this.categories[index] = {
+      ...this.categories[index],
+      label: trimmed,
+      color: newColor || this.categories[index].color,
+    }
+
+    this.explicitReset = false
+    this.updatedAt = Date.now()
+    this.save(true)
+    return this.categories[index]
+  }
+
+  public deleteCategory(id: string): boolean {
+    const prevLen = this.categories.length
+    // Permette di eliminare qualsiasi categoria senza intaccare i task
+    this.categories = this.categories.filter((c) => c.id !== id)
+    if (this.categories.length !== prevLen) {
+      if (!this.deletedIds.includes(id)) {
+        this.deletedIds.push(id)
+      }
+      this.explicitReset = false
+      this.updatedAt = Date.now()
+      this.save(true)
+      return true
+    }
+    return false
+  }
+
+  public resetToDefaults(): AppCategoryItem[] {
+    this.categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }))
+    this.deletedIds = []
+    this.explicitReset = true
+    this.updatedAt = Date.now()
+    this.save(true)
+    return [...this.categories]
+  }
+
+  public getCategoryStyle(catIdOrName?: string): CategoryStyle {
+    if (!catIdOrName) {
+      const def = COLOR_PALETTE.teal
+      return {
+        bg: def.bg,
+        text: def.text,
+        border: def.border,
+        dot: def.dot,
+        label: 'Generale',
+        badge: def.badge,
+        cardGradient: def.gradient,
+      }
+    }
+
+    const lower = catIdOrName.toLowerCase().trim()
+    const match = this.categories.find(
+      (c) => c.id.toLowerCase() === lower || c.label.toLowerCase() === lower
+    )
+
+    const colorKey = match?.color || 'teal'
+    const conf = COLOR_PALETTE[colorKey] || COLOR_PALETTE.teal
+    const label = match ? match.label : catIdOrName
+
+    return {
+      bg: conf.bg,
+      text: conf.text,
+      border: conf.border,
+      dot: conf.dot,
+      label,
+      badge: conf.badge,
+      cardGradient: conf.gradient,
+    }
+  }
+}
+
+export const categoryService = new CategoryService()
+
+/**
+ * Normalizza le categorie di un task o evento in un array di stringhe pulito.
+ * Se non è impostata alcuna categoria, restituisce un array vuoto [] (categoria facoltativa).
+ * Ignora l'etichetta legacy "altro" se non è stata creata esplicitamente come categoria.
+ */
+export function normalizeCategories(item?: { category?: string; categories?: string[] } | null): string[] {
+  if (!item) return []
+  const result: string[] = []
+
+  const isLegacyAltro = (val: string) =>
+    val.toLowerCase() === 'altro' && !categoryService.hasCategory('altro')
+
+  if (Array.isArray(item.categories)) {
+    for (const c of item.categories) {
+      if (typeof c === 'string' && c.trim() && !isLegacyAltro(c.trim()) && !result.includes(c.trim())) {
+        result.push(c.trim())
+      }
+    }
+  }
+
+  if (typeof item.category === 'string' && item.category.trim()) {
+    const parts = item.category
+      .split(',')
+      .map((p) => p.trim())
+      .filter((p) => Boolean(p) && !isLegacyAltro(p))
+    for (const p of parts) {
+      if (!result.includes(p)) {
+        result.push(p)
+      }
+    }
+  }
+
+  return result
+}

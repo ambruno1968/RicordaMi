@@ -1,0 +1,22 @@
+# Storylog & Changelog — RicordaMi
+
+**Applicazione:** RicordaMi — Agenda, Note, Cose da Fare & Allegati  
+**Sviluppato da:** **Bruno Astemio (bam@68)**  
+**Repository:** https://github.com/ambruno1968/RicordaMi  
+**Standard di Versionamento:** [SemVer 2.0.0](https://semver.org/lang/it/)
+
+---
+
+## [v0.9.0] — 2 Dicembre 2026
+### Primo Rilascio RicordaMi: Grafica Pastello Leggibile, Caratteri Grandi & Account Google Personale
+- **Nuova Identità RicordaMi:**
+  - Rinomina completa del progetto in **RicordaMi**, con nuove icone PWA pastello, manifesto PWA isolato (`ricordami-pwa-v0.9.0`) e nuovi QR Code ufficiali (`https://ambruno1968.github.io/RicordaMi/`).
+- **Collegamento al Proprio Account Google Personale:**
+  - Eliminato qualsiasi riferimento a vecchi account, email, cartelle o Client ID pre-memorizzati.
+  - Gestione dell'autenticazione personale OAuth 2.0 verso il proprio Google Calendar (con selettore calendario) e creazione automatica della cartella `RicordaMi_Archivio` sul proprio Google Drive.
+  - Predisposizione per il Client ID OAuth 2.0 Google Cloud (`VITE_GOOGLE_CLIENT_ID` e pannello di configurazione integrato).
+- **Restyling Grafico Pastello & Alta Leggibilità:**
+  - Nuova palette colori pastello rilassante ad alto contrasto su sfondi, testate, calendario, attività, post-it e card di condivisione.
+  - Ingrandimento generale dei caratteri e delle spaziature per una lettura nitida e riposante su PC e dispositivi mobili.
+- **Server Locale Univoco:**
+  - Configurate porte locali dedicate (`5188` frontend Vite, `3088` server API) per testare l'applicazione su PC senza sovrapposizioni.
