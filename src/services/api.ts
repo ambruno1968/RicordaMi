@@ -462,7 +462,15 @@ export const api = {
       const res = await fetch('/api/tasks', { signal: AbortSignal.timeout(3000) })
       if (res.ok) {
         const rawServerTasks: AppTaskItem[] = await res.json()
-        const serverTasks = rawServerTasks.filter((t) => !deletedIds.has(t.id))
+        const dedupMap = new Map<string, AppTaskItem>()
+        for (const t of rawServerTasks) {
+          if (!t?.id || deletedIds.has(t.id)) continue
+          const prev = dedupMap.get(t.id)
+          if (!prev || (t.updatedAt || t.createdAt || '') >= (prev.updatedAt || prev.createdAt || '')) {
+            dedupMap.set(t.id, t)
+          }
+        }
+        const serverTasks = Array.from(dedupMap.values())
         await localDB.saveTasks(serverTasks)
         return serverTasks
       }

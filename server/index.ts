@@ -212,9 +212,27 @@ app.delete('/api/events/:id', async (req, res) => {
 })
 
 // To-Do Tasks Endpoints
+function deduplicateTasks(list: AppTaskItem[]): AppTaskItem[] {
+  const byId = new Map<string, AppTaskItem>()
+  for (const t of list) {
+    if (!t?.id) continue
+    const existing = byId.get(t.id)
+    if (!existing) {
+      byId.set(t.id, t)
+    } else {
+      const existingTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime()
+      const currentTime = new Date(t.updatedAt || t.createdAt || 0).getTime()
+      if (currentTime >= existingTime) {
+        byId.set(t.id, t)
+      }
+    }
+  }
+  return Array.from(byId.values())
+}
+
 app.get('/api/tasks', async (req, res) => {
   try {
-    const tasks = await listTasks()
+    const tasks = deduplicateTasks(await listTasks())
     res.json(tasks)
   } catch (err: any) {
     res.status(500).json({ error: err.message })
@@ -225,16 +243,16 @@ app.post('/api/tasks', async (req, res) => {
   try {
     let tasks: AppTaskItem[] = []
     if (Array.isArray(req.body)) {
-      tasks = req.body
+      tasks = deduplicateTasks(req.body)
     } else {
-      const current = await listTasks()
-      const newTask = {
+      const current = deduplicateTasks(await listTasks())
+      const newTask: AppTaskItem = {
         ...req.body,
         id: req.body.id || `task_${Date.now()}`,
         createdAt: req.body.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       }
-      tasks = [newTask, ...current]
+      tasks = [newTask, ...current.filter((t) => t.id !== newTask.id)]
     }
     await saveTasks(tasks)
     res.json({ success: true, tasks })

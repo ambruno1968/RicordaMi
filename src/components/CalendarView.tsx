@@ -190,48 +190,48 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   return (
     <div className="space-y-4 sm:space-y-6 max-w-6xl mx-auto pb-8 sm:pb-12">
-      {/* PASTEL TOP HERO BANNER AD ALTA LEGGIBILITÀ */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#e2f0fd] via-[#ebe8fe] to-[#fde8ef] dark:from-slate-800 dark:via-indigo-950/50 dark:to-slate-800 p-5 sm:p-8 text-slate-800 dark:text-white shadow-md border border-indigo-200/80 dark:border-slate-700">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-6">
-          <div className="space-y-1.5 min-w-0">
+      {/* PASTEL TOP HERO BANNER COMPATTATO AD ALTA LEGGIBILITÀ */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#e2f0fd] via-[#ebe8fe] to-[#fde8ef] dark:from-slate-800 dark:via-indigo-950/50 dark:to-slate-800 p-3.5 sm:p-4 sm:px-5 text-slate-800 dark:text-white shadow-sm border border-indigo-200/80 dark:border-slate-700">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-4">
+          <div className="space-y-0.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1 rounded-full bg-white/85 dark:bg-slate-900/70 text-indigo-950 dark:text-indigo-200 text-xs sm:text-sm font-extrabold tracking-wide uppercase flex items-center space-x-1.5 border border-indigo-200/80 dark:border-indigo-800">
-                <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="px-2.5 py-0.5 rounded-full bg-white/85 dark:bg-slate-900/70 text-indigo-950 dark:text-indigo-200 text-[11px] font-extrabold tracking-wide uppercase flex items-center space-x-1 border border-indigo-200/80 dark:border-indigo-800">
+                <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <span className="truncate">Agenda &amp; Calendario</span>
               </span>
-              <span className="text-xs sm:text-sm font-bold text-slate-700 dark:text-indigo-200 capitalize">
+              <span className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-indigo-200 capitalize">
                 {format(new Date(), 'EEEE d MMMM', { locale: it })}
               </span>
             </div>
 
-            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight capitalize text-slate-900 dark:text-white truncate">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight capitalize text-slate-900 dark:text-white truncate">
               {mode === 'day'
                 ? format(currentDate, 'EEEE d MMMM yyyy', { locale: it })
                 : format(currentDate, 'MMMM yyyy', { locale: it })}
             </h1>
 
-            <p className="text-sm sm:text-base text-slate-700 dark:text-slate-300 font-medium max-w-lg">
+            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 font-medium max-w-lg">
               {upcomingAgendaEvents.length} prossimi eventi • {tasks.filter((t) => !t.completed).length} attività da completare
             </p>
           </div>
 
           {/* Quick Actions in Hero */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => onOpenEventModal(undefined, format(currentDate, 'yyyy-MM-dd'))}
-              className="flex items-center space-x-2 px-5 py-3 bg-[#d6e4ff] hover:bg-[#c3d8ff] dark:bg-indigo-600 dark:hover:bg-indigo-500 text-indigo-950 dark:text-white border border-indigo-300 dark:border-indigo-500 rounded-2xl font-extrabold text-sm sm:text-base shadow-sm transition cursor-pointer"
+              className="flex items-center space-x-1.5 px-3.5 py-2 bg-[#d6e4ff] hover:bg-[#c3d8ff] dark:bg-indigo-600 dark:hover:bg-indigo-500 text-indigo-950 dark:text-white border border-indigo-300 dark:border-indigo-500 rounded-xl font-extrabold text-xs sm:text-sm shadow-xs transition cursor-pointer"
             >
-              <Plus className="w-5 h-5 text-indigo-800 dark:text-white shrink-0" />
+              <Plus className="w-4 h-4 text-indigo-800 dark:text-white shrink-0" />
               <span>Nuovo Evento</span>
             </button>
 
             {events.length > 0 && (
               <button
                 onClick={() => exportEventsToIcs(events)}
-                className="flex items-center space-x-2 px-4 py-3 bg-white/85 hover:bg-white dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white rounded-2xl font-bold text-sm border border-slate-200 dark:border-slate-600 transition cursor-pointer"
+                className="flex items-center space-x-1.5 px-3 py-2 bg-white/85 hover:bg-white dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white rounded-xl font-bold text-xs sm:text-sm border border-slate-200 dark:border-slate-600 transition cursor-pointer"
                 title="Esporta calendario in formato standard .ics"
               >
-                <Download className="w-4 h-4 shrink-0" />
+                <Download className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">Esporta .ics</span>
               </button>
             )}

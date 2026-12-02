@@ -170,15 +170,15 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
       {/* Pastel Header Banner con inserimento opzionale Titolo & Nota */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#f1e9fe] via-[#eaeefe] to-[#e4f3fe] dark:from-slate-800 dark:via-purple-950/45 dark:to-slate-800 rounded-3xl p-5 sm:p-8 text-slate-800 dark:text-white shadow-md border border-purple-200/80 dark:border-slate-700 space-y-5">
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#f1e9fe] via-[#eaeefe] to-[#e4f3fe] dark:from-slate-800 dark:via-purple-950/45 dark:to-slate-800 rounded-2xl p-3.5 sm:p-4 sm:px-5 text-slate-800 dark:text-white shadow-sm border border-purple-200/80 dark:border-slate-700 space-y-3">
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center space-x-2 text-slate-900 dark:text-white">
-              <span>Gestione Allegati &amp; Documenti</span>
-              <Paperclip className="w-6 h-6 text-purple-600 dark:text-purple-300 shrink-0" />
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center space-x-1.5 text-slate-900 dark:text-white">
+              <span>Gestione Documenti &amp; Allegati</span>
+              <Paperclip className="w-5 h-5 text-purple-600 dark:text-purple-300 shrink-0" />
             </h1>
-            <p className="text-slate-700 dark:text-slate-300 text-sm sm:text-base mt-1 font-medium flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <span>{realAttachments.length} documenti e allegati archiviati</span>
+            <p className="text-slate-700 dark:text-slate-300 text-xs sm:text-sm mt-0.5 font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>{realAttachments.length} documenti archiviati</span>
               <span>•</span>
               <span>
                 {isGoogleDriveConfigured

@@ -264,9 +264,9 @@ export function App() {
     }
 
     // All'accesso o primo avvio di sessione, pulisce la cache completamente in automatico e sincronizza
-    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v0_10_1')
+    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v0_11_0')
     if (!sessionCacheCleared || justConnected) {
-      sessionStorage.setItem('ricordami_cache_cleared_v0_10_1', 'true')
+      sessionStorage.setItem('ricordami_cache_cleared_v0_11_0', 'true')
       loadAllData(justConnected, true)
     } else {
       loadAllData()
@@ -429,9 +429,14 @@ export function App() {
   async function handleToggleTask(taskId: string) {
     const target = tasks.find((t) => t.id === taskId)
     if (!target) return
-    const toggled = { ...target, completed: !target.completed }
+    const toggled: AppTaskItem = {
+      ...target,
+      completed: !target.completed,
+      updatedAt: new Date().toISOString(),
+    }
     setTasks((prev) => prev.map((t) => (t.id === taskId ? toggled : t)))
-    await api.saveTask(toggled)
+    const saved = await api.saveTask(toggled)
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? saved : t)))
   }
 
   async function handleDeleteTask(taskId: string) {
@@ -862,11 +867,15 @@ export function App() {
               {currentView === 'diary' && (
                 <DiaryView
                   diaryEntries={diaryEntries}
+                  events={events}
                   tasks={tasks}
+                  notes={notes}
                   attachments={attachments}
                   onSaveDiaryEntry={handleSaveDiaryEntry}
                   onDeleteDiaryEntry={handleDeleteDiaryEntry}
+                  onOpenEventModal={handleOpenEventModal}
                   onOpenTaskModal={handleOpenTaskModal}
+                  onOpenNoteModal={handleOpenNoteModal}
                   onPreviewAttachment={(att) => setPreviewAttachment(att)}
                 />
               )}

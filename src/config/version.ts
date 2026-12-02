@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v0.10.1'
+export const APP_VERSION = 'v0.11.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '0.10.1',
+  version: '0.11.0',
   releaseDate: '2 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '0.11.0',
+    date: '02/12/2026',
+    title: 'Diario Automatico Completo, Testate Compatte & Fix Duplicazione Task',
+    type: 'minor',
+    changes: [
+      'Registrazione automatica nel Diario degli appuntamenti passati, dei task completati (sia per data completamento che scadenza) e delle note inserite nel giorno.',
+      'Testate superiori compattate su Agenda, Diario, Task, Note e Documenti con caratteri e spaziature ridimensionati.',
+      'Risolto il bug di duplicazione/triplicazione dei task al completamento con deduplicazione automatica su server e client.',
+    ],
+  },
   {
     version: '0.10.1',
     date: '02/12/2026',

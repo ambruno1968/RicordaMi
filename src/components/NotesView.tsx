@@ -85,14 +85,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
   return (
     <div className="space-y-4 sm:space-y-6 max-w-6xl mx-auto pb-8 sm:pb-12">
       {/* Top Pastel Banner & Quick Post-it Bar */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#fff5d6] via-[#ffecd9] to-[#fde8ef] dark:from-slate-800 dark:via-amber-950/45 dark:to-slate-800 rounded-3xl p-5 sm:p-8 text-slate-800 dark:text-white shadow-md border border-amber-200/80 dark:border-slate-700">
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#fff5d6] via-[#ffecd9] to-[#fde8ef] dark:from-slate-800 dark:via-amber-950/45 dark:to-slate-800 rounded-2xl p-3.5 sm:p-4 sm:px-5 text-slate-800 dark:text-white shadow-sm border border-amber-200/80 dark:border-slate-700">
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center space-x-2 text-slate-900 dark:text-white">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center space-x-1.5 text-slate-900 dark:text-white">
               <span>Note &amp; Post-it</span>
-              <Sparkles className="w-5 h-5 text-amber-500 shrink-0" />
+              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
             </h1>
-            <p className="text-slate-700 dark:text-slate-300 text-sm sm:text-base mt-1 font-medium">
+            <p className="text-slate-700 dark:text-slate-300 text-xs sm:text-sm mt-0.5 font-medium">
               {notes.length} {notes.length === 1 ? 'post-it salvato' : 'post-it salvati'} • appunti rapidi sempre leggibili
             </p>
           </div>

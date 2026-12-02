@@ -7,6 +7,14 @@
 
 ---
 
+## [v0.11.0] — 2 Dicembre 2026
+### Diario Automatico Completo, Testate Compatte & Fix Duplicazione Task
+- **Diario Automatico:** registrazione automatica nella giornata degli appuntamenti passati, dei task completati e delle note inserite nel giorno.
+- **Testate Compatte:** ridimensionamento di caratteri, padding e spaziature delle testate superiori in tutte le sezioni.
+- **Fix Task:** risolto il problema di duplicazione dei task al completamento con upsert e deduplicazione su server (`POST/GET /api/tasks`) e client.
+
+---
+
 ## [v0.10.1] — 2 Dicembre 2026
 ### Diario dopo Agenda e Scheda Allegati rinominata in Documenti
 - **Ordine Schede:** spostata la scheda **Diario** subito dopo **Agenda** (sia su desktop/tablet sia nella barra inferiore mobile).
