@@ -7,6 +7,13 @@
 
 ---
 
+## [v0.10.1] — 2 Dicembre 2026
+### Diario dopo Agenda e Scheda Allegati rinominata in Documenti
+- **Ordine Schede:** spostata la scheda **Diario** subito dopo **Agenda** (sia su desktop/tablet sia nella barra inferiore mobile).
+- **Rinomina Scheda:** rinominata la scheda **Allegati** in **Documenti**.
+
+---
+
 ## [v0.10.0] — 2 Dicembre 2026
 ### Diario Attività Svolte, Ricerca Veloce, Testata Fissa & Allegati con Titolo, Nota e Data
 - **Nuova Sezione Diario:** annotazione giornaliera delle attività svolte con orario, categoria e note, più riepilogo automatico dei task completati e dei documenti caricati nel giorno (con sync su `Archivio_Diario/_diary.json`).

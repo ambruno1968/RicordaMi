@@ -264,9 +264,9 @@ export function App() {
     }
 
     // All'accesso o primo avvio di sessione, pulisce la cache completamente in automatico e sincronizza
-    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v0_10_0')
+    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v0_10_1')
     if (!sessionCacheCleared || justConnected) {
-      sessionStorage.setItem('ricordami_cache_cleared_v0_10_0', 'true')
+      sessionStorage.setItem('ricordami_cache_cleared_v0_10_1', 'true')
       loadAllData(justConnected, true)
     } else {
       loadAllData()

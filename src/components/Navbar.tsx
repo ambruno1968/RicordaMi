@@ -117,6 +117,23 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             <button
+              onClick={() => onSelectView('diary')}
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
+                currentView === 'diary'
+                  ? 'bg-[#fdecf3] dark:bg-rose-950/80 text-rose-950 dark:text-rose-200 border border-rose-200/80 dark:border-rose-700 shadow-2xs font-extrabold'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/50'
+              }`}
+            >
+              <BookHeart className="w-4 h-4 text-rose-500" />
+              <span>Diario</span>
+              {diaryCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-rose-200/80 dark:bg-rose-900/60 text-rose-950 dark:text-rose-200 text-xs font-extrabold">
+                  {diaryCount}
+                </span>
+              )}
+            </button>
+
+            <button
               onClick={() => onSelectView('tasks')}
               className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition relative cursor-pointer ${
                 currentView === 'tasks'
@@ -151,23 +168,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             <button
-              onClick={() => onSelectView('diary')}
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                currentView === 'diary'
-                  ? 'bg-[#fdecf3] dark:bg-rose-950/80 text-rose-950 dark:text-rose-200 border border-rose-200/80 dark:border-rose-700 shadow-2xs font-extrabold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/50'
-              }`}
-            >
-              <BookHeart className="w-4 h-4 text-rose-500" />
-              <span>Diario</span>
-              {diaryCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-rose-200/80 dark:bg-rose-900/60 text-rose-950 dark:text-rose-200 text-xs font-extrabold">
-                  {diaryCount}
-                </span>
-              )}
-            </button>
-
-            <button
               onClick={() => onSelectView('attachments')}
               className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
                 currentView === 'attachments'
@@ -176,7 +176,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <Paperclip className="w-4 h-4 text-purple-500" />
-              <span>Allegati</span>
+              <span>Documenti</span>
               {attachmentsCount > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-purple-200/80 dark:bg-purple-900/60 text-purple-950 dark:text-purple-200 text-xs font-extrabold">
                   {attachmentsCount}
@@ -312,6 +312,18 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           <button
+            onClick={() => onSelectView('diary')}
+            className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition ${
+              currentView === 'diary'
+                ? 'bg-[#fdecf3] dark:bg-rose-950/70 text-rose-950 dark:text-rose-200 font-extrabold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
+            }`}
+          >
+            <BookHeart className="w-5 h-5 mb-0.5" />
+            <span>Diario</span>
+          </button>
+
+          <button
             onClick={() => onSelectView('tasks')}
             className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition relative ${
               currentView === 'tasks'
@@ -343,18 +355,6 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           <button
-            onClick={() => onSelectView('diary')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition ${
-              currentView === 'diary'
-                ? 'bg-[#fdecf3] dark:bg-rose-950/70 text-rose-950 dark:text-rose-200 font-extrabold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
-            }`}
-          >
-            <BookHeart className="w-5 h-5 mb-0.5" />
-            <span>Diario</span>
-          </button>
-
-          <button
             onClick={() => onSelectView('attachments')}
             className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition ${
               currentView === 'attachments'
@@ -363,7 +363,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             }`}
           >
             <Paperclip className="w-5 h-5 mb-0.5" />
-            <span>Allegati</span>
+            <span>Documenti</span>
           </button>
         </div>
       </div>

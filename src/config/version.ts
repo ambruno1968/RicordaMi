@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v0.10.0'
+export const APP_VERSION = 'v0.10.1'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '0.10.0',
+  version: '0.10.1',
   releaseDate: '2 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '0.10.1',
+    date: '02/12/2026',
+    title: 'Diario dopo Agenda e Scheda Allegati rinominata in Documenti',
+    type: 'patch',
+    changes: [
+      'Spostata la scheda "Diario" subito dopo "Agenda" nella barra di navigazione desktop e mobile (ordine: Agenda, Diario, Task, Note, Documenti).',
+      'Rinominata la scheda "Allegati" in "Documenti" nella barra di navigazione.',
+    ],
+  },
   {
     version: '0.10.0',
     date: '02/12/2026',
