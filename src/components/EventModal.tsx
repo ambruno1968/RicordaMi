@@ -14,6 +14,7 @@ import {
   Mic,
   Music,
   Share2,
+  Pencil,
 } from 'lucide-react'
 import type { AppCalendarEvent, EventAttachment } from '../types/event.ts'
 import { api } from '../services/api.ts'
@@ -104,6 +105,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   const [showAudioRecorder, setShowAudioRecorder] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [isShareModalOpen, setIsShareModalOpen] = useState(false)
+  const [editingAttMetaId, setEditingAttMetaId] = useState<string | null>(null)
 
   // Gestione cambio orario di inizio con aggiornamento automatico orario di fine (uguale o superiore)
   function handleStartChange(newStart: string) {
@@ -165,6 +167,8 @@ export const EventModal: React.FC<EventModalProps> = ({
       const newAtts: EventAttachment[] = uploadedResults.map((u) => ({
         id: u.id,
         name: u.name,
+        title: u.title,
+        note: u.note,
         mimeType: u.mimeType,
         size: u.size,
         webViewLink: u.webViewLink,
@@ -489,43 +493,107 @@ export const EventModal: React.FC<EventModalProps> = ({
               <div className="mt-3 space-y-2">
                 {attachments.map((att) => {
                   const cat = getFileTypeCategory(att.mimeType, att.name)
+                  const isEditingMeta = editingAttMetaId === att.id
                   return (
                     <div
                       key={att.id}
-                      className="flex items-center justify-between p-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xs group"
+                      className="p-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xs space-y-2"
                     >
-                      <button
-                        type="button"
-                        onClick={() => onPreviewAttachment && onPreviewAttachment(att)}
-                        className="flex items-center space-x-2.5 overflow-hidden text-left flex-1 hover:text-indigo-600 transition"
-                      >
-                        <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 shrink-0">
-                          {cat === 'image' ? (
-                            <ImageIcon className="w-4 h-4" />
-                          ) : cat === 'audio' ? (
-                            <Music className="w-4 h-4" />
-                          ) : (
-                            <FileText className="w-4 h-4" />
-                          )}
-                        </div>
-                        <div className="truncate">
-                          <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate group-hover:text-indigo-600">
-                            {att.name}
-                          </p>
-                          <p className="text-[10px] text-slate-400 font-medium">
-                            {formatFileSize(att.size)}
-                          </p>
-                        </div>
-                      </button>
+                      <div className="flex items-center justify-between group">
+                        <button
+                          type="button"
+                          onClick={() => onPreviewAttachment && onPreviewAttachment(att)}
+                          className="flex items-center space-x-2.5 overflow-hidden text-left flex-1 hover:text-indigo-600 transition cursor-pointer"
+                        >
+                          <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 shrink-0">
+                            {cat === 'image' ? (
+                              <ImageIcon className="w-4 h-4" />
+                            ) : cat === 'audio' ? (
+                              <Music className="w-4 h-4" />
+                            ) : (
+                              <FileText className="w-4 h-4" />
+                            )}
+                          </div>
+                          <div className="truncate">
+                            <p className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate group-hover:text-indigo-600">
+                              {att.title || att.name}
+                            </p>
+                            <p className="text-xs text-slate-500 font-medium truncate">
+                              {att.title ? `${att.name} • ` : ''}
+                              {formatFileSize(att.size)}
+                              {att.note ? ` • 📝 ${att.note}` : ''}
+                            </p>
+                          </div>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveAttachment(att)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl transition ml-2"
-                        title="Elimina definitivamente l'allegato anche da Google Drive"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        <div className="flex items-center space-x-1 ml-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingAttMetaId(isEditingMeta ? null : att.id)
+                            }
+                            className="p-1.5 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
+                            title="Inserisci o modifica Titolo e Nota dell'allegato"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAttachment(att)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl transition cursor-pointer"
+                            title="Elimina definitivamente l'allegato"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {isEditingMeta && (
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={att.title || ''}
+                            onChange={(e) => {
+                              const val = e.target.value
+                              setAttachments((prev) =>
+                                prev.map((a) => (a.id === att.id ? { ...a, title: val } : a))
+                              )
+                            }}
+                            onBlur={() => {
+                              api
+                                .updateAttachmentDetails(att.id, {
+                                  title: att.title,
+                                  note: att.note,
+                                  categories,
+                                })
+                                .catch(() => {})
+                            }}
+                            placeholder="Titolo allegato..."
+                            className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-sky-400"
+                          />
+                          <input
+                            type="text"
+                            value={att.note || ''}
+                            onChange={(e) => {
+                              const val = e.target.value
+                              setAttachments((prev) =>
+                                prev.map((a) => (a.id === att.id ? { ...a, note: val } : a))
+                              )
+                            }}
+                            onBlur={() => {
+                              api
+                                .updateAttachmentDetails(att.id, {
+                                  title: att.title,
+                                  note: att.note,
+                                  categories,
+                                })
+                                .catch(() => {})
+                            }}
+                            placeholder="Nota sull'allegato..."
+                            className="px-3 py-1.5 rounded-xl bg-[#fffbeb] dark:bg-slate-900 border border-amber-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-400"
+                          />
+                        </div>
+                      )}
                     </div>
                   )
                 })}

@@ -7,6 +7,15 @@
 
 ---
 
+## [v0.10.0] — 2 Dicembre 2026
+### Diario Attività Svolte, Ricerca Veloce, Testata Fissa & Allegati con Titolo, Nota e Data
+- **Nuova Sezione Diario:** annotazione giornaliera delle attività svolte con orario, categoria e note, più riepilogo automatico dei task completati e dei documenti caricati nel giorno (con sync su `Archivio_Diario/_diary.json`).
+- **Allegati con Titolo, Nota e Data:** inserimento e modifica di Titolo, Nota e Data documento su ogni allegato (locale e Google Drive), con creazione automatica del task completato `"Documento caricato"`.
+- **Ricerca Generale Veloce:** pulsante `Cerca... (Ctrl+K)` in testata per cercare istantaneamente su Agenda, Task, Diario, Note e Allegati.
+- **Testata Superiore Fissa & QR Code:** barra superiore fissa con scorrimento del solo corpo; QR Code PWA rigenerato ad alta leggibilità con zoom a schermo intero.
+
+---
+
 ## [v0.9.0] — 2 Dicembre 2026
 ### Primo Rilascio RicordaMi: Grafica Pastello Leggibile, Caratteri Grandi & Account Google Personale
 - **Nuova Identità RicordaMi:**

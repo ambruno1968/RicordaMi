@@ -10,6 +10,9 @@ import {
   Music,
   Film,
   FileSpreadsheet,
+  Pencil,
+  StickyNote,
+  Check,
 } from 'lucide-react'
 import { localDB } from '../services/db.ts'
 import { googleClientSide } from '../services/googleClientSide.ts'
@@ -24,21 +27,37 @@ interface AttachmentModalProps {
   attachment: {
     id: string
     name: string
+    title?: string
+    note?: string
+    date?: string
     mimeType: string
     size: number
     url?: string
     webViewLink?: string
     webContentLink?: string
     isLocal?: boolean
+    categories?: string[]
   } | null
   onClose: () => void
+  onUpdateDetails?: (
+    id: string,
+    updates: { title?: string; note?: string; date?: string; categories?: string[] }
+  ) => Promise<void>
 }
 
-export const AttachmentModal: React.FC<AttachmentModalProps> = ({ attachment, onClose }) => {
+export const AttachmentModal: React.FC<AttachmentModalProps> = ({
+  attachment,
+  onClose,
+  onUpdateDetails,
+}) => {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null)
   const [textContent, setTextContent] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [isEditingMeta, setIsEditingMeta] = useState(false)
+  const [editTitle, setEditTitle] = useState(attachment?.title || '')
+  const [editNote, setEditNote] = useState(attachment?.note || '')
+  const [savingMeta, setSavingMeta] = useState(false)
 
   useEffect(() => {
     if (!attachment) return
@@ -49,6 +68,9 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({ attachment, on
     setPreviewUrl(null)
     setDownloadUrl(null)
     setTextContent(null)
+    setEditTitle(attachment.title || '')
+    setEditNote(attachment.note || '')
+    setIsEditingMeta(false)
 
     const category = getFileTypeCategory(attachment.mimeType, attachment.name)
     const isText = isTextFormat(attachment.mimeType, attachment.name)
@@ -159,16 +181,28 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({ attachment, on
                 category !== 'doc' && <File className="w-5 h-5" />}
             </div>
             <div className="truncate">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
-                {attachment.name}
+              <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate">
+                {attachment.title || attachment.name}
               </h3>
-              <p className="text-xs text-slate-500 font-medium">
+              <p className="text-xs text-slate-500 font-medium truncate">
+                {attachment.title ? `${attachment.name} • ` : ''}
                 {formatFileSize(attachment.size)} • {attachment.mimeType}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2 shrink-0">
+            {onUpdateDetails && (
+              <button
+                type="button"
+                onClick={() => setIsEditingMeta((v) => !v)}
+                className="flex items-center space-x-1.5 px-3 py-1.5 text-xs sm:text-sm font-bold text-purple-950 dark:text-purple-200 bg-[#efe6fd] dark:bg-purple-950/60 hover:bg-[#e3d4fc] border border-purple-200 dark:border-purple-800 rounded-xl transition cursor-pointer"
+                title="Modifica Titolo e Nota di questo allegato"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Titolo &amp; Nota</span>
+              </button>
+            )}
             {attachment.webViewLink && (
               <a
                 href={attachment.webViewLink}
@@ -201,6 +235,63 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({ attachment, on
             </button>
           </div>
         </div>
+
+        {/* Barra Titolo / Nota modificabile o consultabile sotto l'intestazione */}
+        {isEditingMeta && onUpdateDetails ? (
+          <div className="px-4 py-3.5 sm:px-6 bg-[#faf7ff] dark:bg-slate-800/80 border-b border-purple-200/70 dark:border-slate-700 space-y-2.5 shrink-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input
+                type="text"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                placeholder="Titolo allegato..."
+                className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
+              />
+              <input
+                type="text"
+                value={editNote}
+                onChange={(e) => setEditNote(e.target.value)}
+                placeholder="Nota descrittiva..."
+                className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-400"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsEditingMeta(false)}
+                className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 rounded-lg cursor-pointer"
+              >
+                Annulla
+              </button>
+              <button
+                type="button"
+                disabled={savingMeta}
+                onClick={async () => {
+                  setSavingMeta(true)
+                  try {
+                    await onUpdateDetails(attachment.id, {
+                      title: editTitle,
+                      note: editNote,
+                      categories: attachment.categories,
+                    })
+                    setIsEditingMeta(false)
+                  } finally {
+                    setSavingMeta(false)
+                  }
+                }}
+                className="inline-flex items-center space-x-1 px-3.5 py-1.5 text-xs font-extrabold bg-[#e3d4fc] hover:bg-[#d5c0fa] text-purple-950 rounded-lg border border-purple-300 cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Salva</span>
+              </button>
+            </div>
+          </div>
+        ) : attachment.note ? (
+          <div className="px-4 py-2.5 sm:px-6 bg-[#fff9db]/90 dark:bg-amber-950/35 border-b border-amber-200/80 dark:border-amber-800/60 flex items-start space-x-2 text-sm text-slate-800 dark:text-amber-100 shrink-0">
+            <StickyNote className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
+            <span className="whitespace-pre-line">{attachment.note}</span>
+          </div>
+        ) : null}
 
         {/* Content Viewer */}
         <div className="flex-1 overflow-auto p-3 sm:p-4 flex items-center justify-center bg-slate-100/60 dark:bg-slate-950/60 min-h-[280px] sm:min-h-[360px]">

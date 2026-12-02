@@ -3,6 +3,7 @@ import type { AppCalendarEvent } from '../types/event.ts'
 import type { AppTaskItem } from '../types/task.ts'
 import type { UploadedAttachment } from '../types/attachment.ts'
 import type { AppNoteItem } from '../types/note.ts'
+import type { AppDiaryEntry } from '../types/diary.ts'
 
 interface AuthSessionRecord {
   id: string
@@ -42,6 +43,10 @@ interface RicordaMiDB extends DBSchema {
     key: string
     value: AppNoteItem
   }
+  diary: {
+    key: string
+    value: AppDiaryEntry
+  }
 }
 
 let dbPromise: Promise<IDBPDatabase<RicordaMiDB>> | null = null
@@ -66,7 +71,7 @@ if (typeof window !== 'undefined') {
 
 function getDB() {
   if (!dbPromise) {
-    dbPromise = openDB<RicordaMiDB>('ricordami_pwa_db', 1, {
+    dbPromise = openDB<RicordaMiDB>('ricordami_pwa_db', 2, {
       upgrade(db) {
         if (!db.objectStoreNames.contains('events')) {
           db.createObjectStore('events', { keyPath: 'id' })
@@ -85,6 +90,9 @@ function getDB() {
         }
         if (!db.objectStoreNames.contains('notes')) {
           db.createObjectStore('notes', { keyPath: 'id' })
+        }
+        if (!db.objectStoreNames.contains('diary')) {
+          db.createObjectStore('diary', { keyPath: 'id' })
         }
       },
     })
@@ -186,6 +194,29 @@ export const localDB = {
     await db.delete('notes', id)
   },
 
+  // Diary (Attività svolte)
+  async getAllDiaryEntries(): Promise<AppDiaryEntry[]> {
+    const db = await getDB()
+    return db.getAll('diary')
+  },
+  async saveDiaryEntry(entry: AppDiaryEntry): Promise<void> {
+    const db = await getDB()
+    await db.put('diary', entry)
+  },
+  async saveDiaryEntries(entries: AppDiaryEntry[]): Promise<void> {
+    const db = await getDB()
+    const tx = db.transaction('diary', 'readwrite')
+    await tx.store.clear()
+    for (const e of entries) {
+      await tx.store.put(e)
+    }
+    await tx.done
+  },
+  async deleteDiaryEntry(id: string): Promise<void> {
+    const db = await getDB()
+    await db.delete('diary', id)
+  },
+
   // Cache File blob data
   async cacheFileData(id: string, name: string, type: string, dataUrl: string) {
     const db = await getDB()
@@ -247,14 +278,16 @@ export const localDB = {
     const events = await db.getAll('events')
     const tasks = await db.getAll('tasks')
     const notes = await db.getAll('notes')
+    const diary = await db.getAll('diary')
     const attachments = await db.getAll('attachments')
     return {
-      version: 1,
+      version: 2,
       appName: 'RicordaMi',
       exportedAt: new Date().toISOString(),
       events,
       tasks,
       notes,
+      diary,
       attachments,
     }
   },
@@ -278,6 +311,13 @@ export const localDB = {
       const tx = db.transaction('notes', 'readwrite')
       for (const n of data.notes) {
         await tx.store.put(n)
+      }
+      await tx.done
+    }
+    if (data?.diary && Array.isArray(data.diary)) {
+      const tx = db.transaction('diary', 'readwrite')
+      for (const d of data.diary) {
+        await tx.store.put(d)
       }
       await tx.done
     }

@@ -2,6 +2,7 @@ import type { AppCalendarEvent } from '../types/event.ts'
 import type { AppTaskItem } from '../types/task.ts'
 import type { UploadedAttachment } from '../types/attachment.ts'
 import type { AppNoteItem } from '../types/note.ts'
+import type { AppDiaryEntry } from '../types/diary.ts'
 import { localDB } from './db.ts'
 import { googleClientSide, GOOGLE_APP_CONFIG, type GoogleUserInfo } from './googleClientSide.ts'
 
@@ -27,6 +28,7 @@ export function isRealAttachment(f: { name?: string; mimeType?: string }): boole
     n === '_tasks_index.json' ||
     n === '_categories.json' ||
     n === '_notes.json' ||
+    n === '_diary.json' ||
     n.includes('client secret') ||
     n.includes('service-account')
   ) {
@@ -594,9 +596,17 @@ export const api = {
     }
   },
 
-  // Attachments Upload - Direct Google Drive Sync
-  async uploadFile(file: File, categories: string[] = []): Promise<UploadedAttachment> {
+  // Attachments Upload - Direct Google Drive Sync (con supporto Titolo, Nota e Data)
+  async uploadFile(
+    file: File,
+    categories: string[] = [],
+    meta?: { title?: string; note?: string; date?: string }
+  ): Promise<UploadedAttachment> {
     const cleanCats = categories.filter((c) => c && c.trim().length > 0)
+    const cleanTitle = meta?.title?.trim() || undefined
+    const cleanNote = meta?.note?.trim() || undefined
+    const cleanDate = meta?.date?.trim() || new Date().toISOString().slice(0, 10)
+
     // Convert to dataUrl for immediate local caching & previewing
     const reader = new FileReader()
     const dataUrlPromise = new Promise<string>((resolve) => {
@@ -608,7 +618,11 @@ export const api = {
     // 1. Direct Client-Side Google Drive Upload
     if (googleClientSide.isConnected()) {
       try {
-        const driveAttachment = await googleClientSide.uploadFile(file, cleanCats)
+        const driveAttachment = await googleClientSide.uploadFile(file, cleanCats, {
+          title: cleanTitle,
+          note: cleanNote,
+          date: cleanDate,
+        })
         await localDB.saveAttachment(driveAttachment)
         await localDB.cacheFileData(driveAttachment.id, file.name, file.type, dataUrl)
         return driveAttachment
@@ -631,6 +645,9 @@ export const api = {
         const attachment: UploadedAttachment = await res.json()
         const enriched: UploadedAttachment = {
           ...attachment,
+          title: cleanTitle,
+          note: cleanNote,
+          date: cleanDate,
           categories: cleanCats,
           category: cleanCats.length > 0 ? cleanCats.join(',') : undefined,
         }
@@ -647,6 +664,9 @@ export const api = {
     const localAttachment: UploadedAttachment = {
       id: localId,
       name: file.name,
+      title: cleanTitle,
+      note: cleanNote,
+      date: cleanDate,
       mimeType: file.type || 'application/octet-stream',
       size: file.size,
       createdTime: new Date().toISOString(),
@@ -658,6 +678,55 @@ export const api = {
     await localDB.saveAttachment(localAttachment)
     await localDB.cacheFileData(localId, file.name, file.type, dataUrl)
     return localAttachment
+  },
+
+  async updateAttachmentDetails(
+    id: string,
+    updates: { title?: string; note?: string; date?: string; categories?: string[] }
+  ): Promise<UploadedAttachment | null> {
+    const allLocal = await localDB.getAllAttachments()
+    const existing = allLocal.find((a) => a.id === id)
+
+    const nextCats =
+      updates.categories !== undefined
+        ? updates.categories.filter((c) => c && c.trim().length > 0)
+        : existing?.categories || []
+    const nextTitle =
+      updates.title !== undefined ? updates.title.trim() || undefined : existing?.title
+    const nextNote =
+      updates.note !== undefined ? updates.note.trim() || undefined : existing?.note
+    const nextDate =
+      updates.date !== undefined
+        ? updates.date.trim() || undefined
+        : existing?.date || existing?.createdTime?.slice(0, 10)
+
+    if (existing) {
+      const updated: UploadedAttachment = {
+        ...existing,
+        title: nextTitle,
+        note: nextNote,
+        date: nextDate,
+        categories: nextCats,
+        category: nextCats.length > 0 ? nextCats.join(',') : undefined,
+      }
+      await localDB.saveAttachment(updated)
+    }
+
+    if (googleClientSide.isConnected() && !id.startsWith('local_file_')) {
+      try {
+        await googleClientSide.updateDriveFileMetadata(id, {
+          categories: nextCats,
+          title: nextTitle,
+          note: nextNote,
+          date: nextDate,
+        })
+      } catch (err) {
+        console.warn('[Google Drive] Aggiornamento dettagli allegato fallito:', err)
+      }
+    }
+
+    const refreshed = await localDB.getAllAttachments()
+    return refreshed.find((a) => a.id === id) || null
   },
 
   async updateAttachmentCategories(
@@ -726,12 +795,20 @@ export const api = {
         const localMap = new Map(localFiles.map((f) => [f.id, f]))
         const driveFiles = rawDriveFiles
           .filter((f) => isRealAttachment(f) && !finalDeletedIds.has(f.id))
-          .map((df) => {
-            if ((!df.categories || df.categories.length === 0) && localMap.get(df.id)?.categories?.length) {
-              const localCats = localMap.get(df.id)!.categories!
-              return { ...df, categories: localCats, category: localCats.join(',') }
+          .map((df): UploadedAttachment => {
+            const loc = localMap.get(df.id)
+            const mergedCats =
+              (!df.categories || df.categories.length === 0) && loc?.categories?.length
+                ? loc.categories
+                : df.categories
+            return {
+              ...df,
+              title: df.title || loc?.title,
+              note: df.note || loc?.note,
+              date: df.date || loc?.date || df.createdTime?.slice(0, 10),
+              categories: mergedCats,
+              category: mergedCats && mergedCats.length > 0 ? mergedCats.join(',') : undefined,
             }
-            return df
           })
         const driveMap = new Map(driveFiles.map((f) => [f.id, f]))
 
@@ -829,6 +906,41 @@ export const api = {
     if (googleClientSide.isConnected()) {
       const all = await localDB.getAllNotes()
       googleClientSide.saveDriveNotes(all).catch(() => {})
+    }
+    return true
+  },
+
+  // Diary (Attività svolte nel giorno)
+  async getDiaryEntries(): Promise<AppDiaryEntry[]> {
+    const localEntries = await localDB.getAllDiaryEntries()
+    if (googleClientSide.isConnected()) {
+      try {
+        const driveEntries = await googleClientSide.getDriveDiary()
+        if (driveEntries) {
+          await localDB.saveDiaryEntries(driveEntries)
+          return driveEntries
+        }
+      } catch (e) {
+        console.warn('[Google Drive Diary] Fallback a IndexedDB locale:', e)
+      }
+    }
+    return localEntries
+  },
+
+  async saveDiaryEntry(entry: AppDiaryEntry): Promise<AppDiaryEntry> {
+    await localDB.saveDiaryEntry(entry)
+    if (googleClientSide.isConnected()) {
+      const all = await localDB.getAllDiaryEntries()
+      googleClientSide.saveDriveDiary(all).catch(() => {})
+    }
+    return entry
+  },
+
+  async deleteDiaryEntry(id: string): Promise<boolean> {
+    await localDB.deleteDiaryEntry(id)
+    if (googleClientSide.isConnected()) {
+      const all = await localDB.getAllDiaryEntries()
+      googleClientSide.saveDriveDiary(all).catch(() => {})
     }
     return true
   },

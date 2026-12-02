@@ -3,7 +3,9 @@ import { Navbar, type NavView } from './components/Navbar.tsx'
 import { CalendarView } from './components/CalendarView.tsx'
 import { TaskListView } from './components/TaskListView.tsx'
 import { NotesView } from './components/NotesView.tsx'
+import { DiaryView } from './components/DiaryView.tsx'
 import { AttachmentsView } from './components/AttachmentsView.tsx'
+import { CommandPalette } from './components/CommandPalette.tsx'
 import { EventModal } from './components/EventModal.tsx'
 import { TaskModal } from './components/TaskModal.tsx'
 import { NoteModal } from './components/NoteModal.tsx'
@@ -17,7 +19,9 @@ import {
 import type { AppCalendarEvent } from './types/event.ts'
 import type { AppTaskItem } from './types/task.ts'
 import type { AppNoteItem, NoteColor } from './types/note.ts'
+import type { AppDiaryEntry } from './types/diary.ts'
 import type { UploadedAttachment } from './types/attachment.ts'
+import { exportEventsToIcs } from './utils/ics.ts'
 import { api, clearAppCaches, type GoogleStatus } from './services/api.ts'
 import { googleClientSide } from './services/googleClientSide.ts'
 import { categoryService } from './services/categoryService.ts'
@@ -50,6 +54,7 @@ export function App() {
   const [events, setEvents] = useState<AppCalendarEvent[]>([])
   const [tasks, setTasks] = useState<AppTaskItem[]>([])
   const [notes, setNotes] = useState<AppNoteItem[]>([])
+  const [diaryEntries, setDiaryEntries] = useState<AppDiaryEntry[]>([])
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([])
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus>({
     isOnline: false,
@@ -107,6 +112,20 @@ export function App() {
   const [isDeadlinesOpen, setIsDeadlinesOpen] = useState(false)
   const [isAboutOpen, setIsAboutOpen] = useState(false)
   const [aboutInitialTab, setAboutInitialTab] = useState<AboutTabType>('wiki')
+  const [isSearchOpen, setIsSearchOpen] = useState(false)
+  const [searchInitialQuery, setSearchInitialQuery] = useState('')
+
+  useEffect(() => {
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setSearchInitialQuery('')
+        setIsSearchOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', handleGlobalKey)
+    return () => window.removeEventListener('keydown', handleGlobalKey)
+  }, [])
 
   const handleOpenAbout = (tab: AboutTabType = 'wiki') => {
     setAboutInitialTab(tab)
@@ -155,11 +174,12 @@ export function App() {
         await categoryService.syncWithDrive()
       }
 
-      const [status, fetchedEvents, fetchedTasks, fetchedNotes, fetchedAttachments] = await Promise.all([
+      const [status, fetchedEvents, fetchedTasks, fetchedNotes, fetchedDiary, fetchedAttachments] = await Promise.all([
         api.getStatus(),
         api.getEvents(),
         api.getTasks(),
         api.getNotes(),
+        api.getDiaryEntries(),
         api.getAttachments(),
       ])
 
@@ -172,6 +192,7 @@ export function App() {
       setEvents(fetchedEvents)
       setTasks(fetchedTasks)
       setNotes(fetchedNotes)
+      setDiaryEntries(fetchedDiary)
 
       // Eredita la categoria dal task associato se l'allegato non ha ancora categorie assegnate
       const taskCatByAttId = new Map<string, string[]>()
@@ -243,9 +264,9 @@ export function App() {
     }
 
     // All'accesso o primo avvio di sessione, pulisce la cache completamente in automatico e sincronizza
-    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v0_9_0')
+    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v0_10_0')
     if (!sessionCacheCleared || justConnected) {
-      sessionStorage.setItem('ricordami_cache_cleared_v0_9_0', 'true')
+      sessionStorage.setItem('ricordami_cache_cleared_v0_10_0', 'true')
       loadAllData(justConnected, true)
     } else {
       loadAllData()
@@ -303,6 +324,8 @@ export function App() {
           .map((a) => ({
             id: a.id,
             name: a.name,
+            title: a.title,
+            note: a.note,
             mimeType: a.mimeType,
             size: a.size,
             webViewLink: a.webViewLink,
@@ -352,9 +375,21 @@ export function App() {
           const currentAttCats = Array.isArray(att.categories) ? att.categories : []
           const shouldSync =
             catsChanged || (nextCats.length > 0 && currentAttCats.length === 0)
-          if (!shouldSync) return att
+          if (!shouldSync) {
+            const matchedInTask = saved.attachments!.find((sa) => sa.id === att.id)
+            if (
+              matchedInTask &&
+              (matchedInTask.title !== att.title || matchedInTask.note !== att.note)
+            ) {
+              return { ...att, title: matchedInTask.title, note: matchedInTask.note }
+            }
+            return att
+          }
+          const matchedInTask = saved.attachments!.find((sa) => sa.id === att.id)
           return {
             ...att,
+            title: matchedInTask?.title ?? att.title,
+            note: matchedInTask?.note ?? att.note,
             categories: nextCats,
             category: nextCats.length > 0 ? nextCats.join(',') : undefined,
           }
@@ -365,6 +400,8 @@ export function App() {
           .map((a) => ({
             id: a.id,
             name: a.name,
+            title: a.title,
+            note: a.note,
             mimeType: a.mimeType,
             size: a.size,
             webViewLink: a.webViewLink,
@@ -467,6 +504,23 @@ export function App() {
     await api.deleteNote(id)
   }
 
+  // Diary handlers (Attività svolte)
+  async function handleSaveDiaryEntry(entry: AppDiaryEntry) {
+    setDiaryEntries((prev) => {
+      const exists = prev.some((d) => d.id === entry.id)
+      if (exists) {
+        return prev.map((d) => (d.id === entry.id ? entry : d))
+      }
+      return [entry, ...prev]
+    })
+    await api.saveDiaryEntry(entry)
+  }
+
+  async function handleDeleteDiaryEntry(id: string) {
+    setDiaryEntries((prev) => prev.filter((d) => d.id !== id))
+    await api.deleteDiaryEntry(id)
+  }
+
   // Create Calendar Event from Task
   async function handleCreateCalendarEventFromTask(task: AppTaskItem) {
     if (!task.dueDate) return
@@ -484,10 +538,155 @@ export function App() {
   }
 
   // Attachment handlers
-  async function handleUploadFile(file: File, categories: string[] = []) {
-    const uploaded = await api.uploadFile(file, categories)
+  async function handleUploadFile(
+    file: File,
+    categories: string[] = [],
+    meta?: { title?: string; note?: string; date?: string }
+  ) {
+    const uploaded = await api.uploadFile(file, categories, meta)
     setAttachments((prev) => [uploaded, ...prev])
+
+    // Collega automaticamente l'inserimento come TASK eseguito "Documento caricato" all'agenda del giorno (Diario)
+    const docDate = uploaded.date || new Date().toISOString().slice(0, 10)
+    const docLabel = uploaded.title || uploaded.name
+    const nowIso = new Date().toISOString()
+    const docTask: AppTaskItem = {
+      id: `task_doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      title: `Documento caricato: ${docLabel}`,
+      description: uploaded.note || `File: ${uploaded.name}`,
+      completed: true,
+      dueDate: docDate,
+      priority: 'bassa',
+      categories: uploaded.categories || categories,
+      category:
+        uploaded.categories && uploaded.categories.length > 0
+          ? uploaded.categories.join(',')
+          : undefined,
+      attachments: [
+        {
+          id: uploaded.id,
+          name: uploaded.name,
+          title: uploaded.title,
+          note: uploaded.note,
+          mimeType: uploaded.mimeType,
+          size: uploaded.size,
+          webViewLink: uploaded.webViewLink,
+          webContentLink: uploaded.webContentLink,
+          isLocal: uploaded.isLocal,
+        },
+      ],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    }
+    const savedDocTask = await api.createTask(docTask)
+    setTasks((prev) => [savedDocTask, ...prev.filter((t) => t.id !== savedDocTask.id)])
+
     return uploaded
+  }
+
+  async function handleUpdateAttachmentDetails(
+    id: string,
+    updates: { title?: string; note?: string; date?: string; categories?: string[] }
+  ) {
+    const cleanTitle = updates.title !== undefined ? updates.title.trim() || undefined : undefined
+    const cleanNote = updates.note !== undefined ? updates.note.trim() || undefined : undefined
+    const cleanDate = updates.date !== undefined ? updates.date.trim() || undefined : undefined
+    const cleanCats =
+      updates.categories !== undefined
+        ? updates.categories.filter((c) => c && c.trim().length > 0)
+        : undefined
+
+    setAttachments((prev) =>
+      prev.map((a) => {
+        if (a.id !== id) return a
+        const finalCats = cleanCats !== undefined ? cleanCats : a.categories || []
+        return {
+          ...a,
+          title: updates.title !== undefined ? cleanTitle : a.title,
+          note: updates.note !== undefined ? cleanNote : a.note,
+          date: updates.date !== undefined ? cleanDate : a.date,
+          categories: finalCats,
+          category: finalCats.length > 0 ? finalCats.join(',') : undefined,
+        }
+      })
+    )
+
+    setPreviewAttachment((prev: any) =>
+      prev && prev.id === id
+        ? {
+            ...prev,
+            title: updates.title !== undefined ? cleanTitle : prev.title,
+            note: updates.note !== undefined ? cleanNote : prev.note,
+            date: updates.date !== undefined ? cleanDate : prev.date,
+            ...(cleanCats !== undefined ? { categories: cleanCats } : {}),
+          }
+        : prev
+    )
+
+    await api.updateAttachmentDetails(id, updates)
+
+    // Propaga Titolo / Nota anche sugli allegati incorporati in Task ed Eventi
+    const affectedTasks = tasks.filter((t) => t.attachments?.some((a) => a.id === id))
+    if (affectedTasks.length > 0) {
+      const nextTasks = affectedTasks.map((t) => ({
+        ...t,
+        ...(cleanCats !== undefined
+          ? {
+              categories: cleanCats,
+              category: cleanCats.length > 0 ? cleanCats.join(',') : undefined,
+            }
+          : {}),
+        attachments: t.attachments!.map((a) =>
+          a.id === id
+            ? {
+                ...a,
+                title: updates.title !== undefined ? cleanTitle : a.title,
+                note: updates.note !== undefined ? cleanNote : a.note,
+              }
+            : a
+        ),
+        updatedAt: new Date().toISOString(),
+      }))
+      const map = new Map(nextTasks.map((t) => [t.id, t]))
+      setTasks((prev) => prev.map((t) => map.get(t.id) || t))
+      for (const ut of nextTasks) {
+        api.saveTask(ut).catch(() => {})
+      }
+    }
+
+    const affectedEvents = events.filter((ev) => ev.attachments?.some((a) => a.id === id))
+    if (affectedEvents.length > 0) {
+      setEvents((prev) =>
+        prev.map((ev) =>
+          ev.attachments?.some((a) => a.id === id)
+            ? {
+                ...ev,
+                attachments: ev.attachments.map((a) =>
+                  a.id === id
+                    ? {
+                        ...a,
+                        title: updates.title !== undefined ? cleanTitle : a.title,
+                        note: updates.note !== undefined ? cleanNote : a.note,
+                      }
+                    : a
+                ),
+              }
+            : ev
+        )
+      )
+      for (const ev of affectedEvents) {
+        const updatedEvAtts = ev.attachments!.map((a) =>
+          a.id === id
+            ? {
+                ...a,
+                title: updates.title !== undefined ? cleanTitle : a.title,
+                note: updates.note !== undefined ? cleanNote : a.note,
+              }
+            : a
+        )
+        api.updateEvent(ev.id, { attachments: updatedEvAtts }).catch(() => {})
+      }
+    }
   }
 
   async function handleUpdateAttachmentCategories(id: string, categories: string[]) {
@@ -585,11 +784,8 @@ export function App() {
   const pendingTasksCount = tasks.filter((t) => !t.completed).length
 
   return (
-    <div className="min-h-screen text-slate-800 dark:text-slate-100 flex flex-col font-sans transition-colors duration-300">
-      {/* PWA Install Banner */}
-      <PwaInstallBanner canInstall={canInstallPwa} onInstall={handleInstallPwa} />
-
-      {/* Navbar */}
+    <div className="h-screen h-[100dvh] overflow-hidden text-slate-800 dark:text-slate-100 flex flex-col font-sans transition-colors duration-300">
+      {/* Barra Superiore Fissa (Testata con Navigazione, Scadenze, Chiaro/Scuro, Sync e Google) */}
       <Navbar
         currentView={currentView}
         onSelectView={setCurrentView}
@@ -600,6 +796,7 @@ export function App() {
         attachmentsCount={attachments.length}
         tasksPendingCount={pendingTasksCount}
         notesCount={notes.length}
+        diaryCount={diaryEntries.length}
         canInstallPwa={canInstallPwa}
         onInstallPwa={handleInstallPwa}
         isDark={isDark}
@@ -609,83 +806,106 @@ export function App() {
         onOpenDeadlines={() => setIsDeadlinesOpen(true)}
         tomorrowDeadlinesCount={getTomorrowDeadlinesCount(events, tasks)}
         onOpenAbout={handleOpenAbout}
+        onOpenSearch={(q = '') => {
+          setSearchInitialQuery(q)
+          setIsSearchOpen(true)
+        }}
       />
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 overflow-x-hidden">
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-28 text-slate-500">
-            <Loader2 className="w-12 h-12 animate-spin text-sky-500 mb-3" />
-            <p className="text-base font-extrabold text-slate-700 dark:text-slate-200">
-              Caricamento RicordaMi...
-            </p>
+      {/* Area Centrale Scorrevole — Scorre esclusivamente il corpo */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col">
+        {/* PWA Install Banner */}
+        <PwaInstallBanner canInstall={canInstallPwa} onInstall={handleInstallPwa} />
+
+        {/* Main Container */}
+        <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-28 text-slate-500">
+              <Loader2 className="w-12 h-12 animate-spin text-sky-500 mb-3" />
+              <p className="text-base font-extrabold text-slate-700 dark:text-slate-200">
+                Caricamento RicordaMi...
+              </p>
+            </div>
+          ) : (
+            <>
+              {currentView === 'calendar' && (
+                <CalendarView
+                  events={events}
+                  tasks={tasks}
+                  onOpenEventModal={handleOpenEventModal}
+                  onOpenTaskModal={handleOpenTaskModal}
+                />
+              )}
+
+              {currentView === 'tasks' && (
+                <TaskListView
+                  tasks={tasks}
+                  onToggleTask={handleToggleTask}
+                  onOpenTaskModal={handleOpenTaskModal}
+                  onDeleteTask={handleDeleteTask}
+                  onPreviewAttachment={(att) => setPreviewAttachment(att)}
+                  onCreateCalendarEvent={handleCreateCalendarEventFromTask}
+                  onQuickAddTask={handleQuickAddTask}
+                />
+              )}
+
+              {currentView === 'notes' && (
+                <NotesView
+                  notes={notes}
+                  onOpenNoteModal={handleOpenNoteModal}
+                  onQuickAddNote={handleQuickAddNote}
+                  onTogglePinNote={handleTogglePinNote}
+                  onDeleteNote={handleDeleteNote}
+                />
+              )}
+
+              {currentView === 'diary' && (
+                <DiaryView
+                  diaryEntries={diaryEntries}
+                  tasks={tasks}
+                  attachments={attachments}
+                  onSaveDiaryEntry={handleSaveDiaryEntry}
+                  onDeleteDiaryEntry={handleDeleteDiaryEntry}
+                  onOpenTaskModal={handleOpenTaskModal}
+                  onPreviewAttachment={(att) => setPreviewAttachment(att)}
+                />
+              )}
+
+              {currentView === 'attachments' && (
+                <AttachmentsView
+                  attachments={attachments}
+                  onUploadFile={handleUploadFile}
+                  onDeleteAttachment={handleDeleteAttachment}
+                  onUpdateAttachmentCategories={handleUpdateAttachmentCategories}
+                  onUpdateAttachmentDetails={handleUpdateAttachmentDetails}
+                  onPreviewAttachment={(att) => setPreviewAttachment(att)}
+                  isGoogleDriveConfigured={googleStatus.isGoogleConfigured}
+                />
+              )}
+            </>
+          )}
+        </main>
+
+        {/* Footer */}
+        <footer className="mt-auto border-t border-slate-200/80 dark:border-slate-800 pt-5 pb-24 md:py-6 text-center text-sm text-slate-600 dark:text-slate-400">
+          <div className="max-w-7xl mx-auto px-4 flex items-center justify-center gap-2.5 font-medium">
+            <button
+              onClick={() => handleOpenAbout('wiki')}
+              className="font-extrabold text-slate-800 dark:text-slate-200 hover:text-sky-700 dark:hover:text-sky-300 transition cursor-pointer"
+              title="Apri Guida Rapida e Informazioni"
+            >
+              RicordaMi
+            </button>
+            <button
+              onClick={() => handleOpenAbout('credits')}
+              className="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-sky-100 dark:bg-sky-900/60 text-sky-900 dark:text-sky-200 border border-sky-200 dark:border-sky-800 hover:opacity-85 transition cursor-pointer"
+              title="Visualizza Crediti & Note"
+            >
+              {APP_VERSION}
+            </button>
           </div>
-        ) : (
-          <>
-            {currentView === 'calendar' && (
-              <CalendarView
-                events={events}
-                tasks={tasks}
-                onOpenEventModal={handleOpenEventModal}
-                onOpenTaskModal={handleOpenTaskModal}
-              />
-            )}
-
-            {currentView === 'tasks' && (
-              <TaskListView
-                tasks={tasks}
-                onToggleTask={handleToggleTask}
-                onOpenTaskModal={handleOpenTaskModal}
-                onDeleteTask={handleDeleteTask}
-                onPreviewAttachment={(att) => setPreviewAttachment(att)}
-                onCreateCalendarEvent={handleCreateCalendarEventFromTask}
-                onQuickAddTask={handleQuickAddTask}
-              />
-            )}
-
-            {currentView === 'notes' && (
-              <NotesView
-                notes={notes}
-                onOpenNoteModal={handleOpenNoteModal}
-                onQuickAddNote={handleQuickAddNote}
-                onTogglePinNote={handleTogglePinNote}
-                onDeleteNote={handleDeleteNote}
-              />
-            )}
-
-            {currentView === 'attachments' && (
-              <AttachmentsView
-                attachments={attachments}
-                onUploadFile={handleUploadFile}
-                onDeleteAttachment={handleDeleteAttachment}
-                onUpdateAttachmentCategories={handleUpdateAttachmentCategories}
-                onPreviewAttachment={(att) => setPreviewAttachment(att)}
-                isGoogleDriveConfigured={googleStatus.isGoogleConfigured}
-              />
-            )}
-          </>
-        )}
-      </main>
-
-      {/* Footer */}
-      <footer className="mt-auto border-t border-slate-200/80 dark:border-slate-800 pt-5 pb-24 md:py-6 text-center text-sm text-slate-600 dark:text-slate-400">
-        <div className="max-w-7xl mx-auto px-4 flex items-center justify-center gap-2.5 font-medium">
-          <button
-            onClick={() => handleOpenAbout('wiki')}
-            className="font-extrabold text-slate-800 dark:text-slate-200 hover:text-sky-700 dark:hover:text-sky-300 transition cursor-pointer"
-            title="Apri Guida Rapida e Informazioni"
-          >
-            RicordaMi
-          </button>
-          <button
-            onClick={() => handleOpenAbout('credits')}
-            className="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-sky-100 dark:bg-sky-900/60 text-sky-900 dark:text-sky-200 border border-sky-200 dark:border-sky-800 hover:opacity-85 transition cursor-pointer"
-            title="Visualizza Crediti & Note"
-          >
-            {APP_VERSION}
-          </button>
-        </div>
-      </footer>
+        </footer>
+      </div>
 
       {/* Modals */}
       {isEventModalOpen && (
@@ -743,6 +963,7 @@ export function App() {
         <AttachmentModal
           attachment={previewAttachment}
           onClose={() => setPreviewAttachment(null)}
+          onUpdateDetails={handleUpdateAttachmentDetails}
         />
       )}
 
@@ -759,6 +980,27 @@ export function App() {
         isOpen={isAboutOpen}
         onClose={() => setIsAboutOpen(false)}
         initialTab={aboutInitialTab}
+      />
+
+      <CommandPalette
+        isOpen={isSearchOpen}
+        initialQuery={searchInitialQuery}
+        onClose={() => setIsSearchOpen(false)}
+        events={events}
+        tasks={tasks}
+        notes={notes}
+        diaryEntries={diaryEntries}
+        attachments={attachments}
+        onSelectEvent={(evt) => handleOpenEventModal(evt)}
+        onSelectTask={(t) => handleOpenTaskModal(t)}
+        onSelectNote={(n) => handleOpenNoteModal(n)}
+        onSelectDiaryDay={() => setCurrentView('diary')}
+        onSelectAttachment={(att) => setPreviewAttachment(att)}
+        onNewEvent={() => handleOpenEventModal()}
+        onNewTask={() => handleOpenTaskModal()}
+        onToggleTheme={handleToggleDark}
+        onExportIcs={() => exportEventsToIcs(events)}
+        onNavigateView={(view) => setCurrentView(view)}
       />
 
       {/* Sync Toast Feedback */}

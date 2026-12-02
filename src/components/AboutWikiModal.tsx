@@ -14,6 +14,9 @@ import {
   QrCode,
   Download,
   ExternalLink,
+  Copy,
+  Check,
+  ZoomIn,
 } from 'lucide-react'
 import appLogo from '../assets/logo-icon.png'
 import { APP_VERSION, APP_CREDITS, APP_STORYLOG } from '../config/version.ts'
@@ -32,6 +35,10 @@ export const AboutWikiModal: React.FC<AboutWikiModalProps> = ({
   initialTab = 'wiki',
 }) => {
   const [activeTab, setActiveTab] = useState<AboutTabType>(initialTab)
+  const [copiedUrl, setCopiedUrl] = useState(false)
+  const [zoomQr, setZoomQr] = useState(false)
+
+  const pwaPublicUrl = 'https://ambruno1968.github.io/RicordaMi/'
 
   useEffect(() => {
     if (isOpen) {
@@ -242,22 +249,52 @@ export const AboutWikiModal: React.FC<AboutWikiModalProps> = ({
         {activeTab === 'credits' && (
           <div className="p-5 sm:p-6 overflow-y-auto space-y-4 flex-1 text-slate-700 dark:text-slate-300 text-sm">
             {/* Box QR Code nei crediti */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#e7f3fe] to-[#e6f7ef] dark:from-slate-800 dark:to-slate-800/80 border border-sky-200 dark:border-slate-700 flex flex-col sm:flex-row items-center gap-4">
-              <div className="w-28 h-28 p-2 bg-white rounded-2xl shadow-sm ring-2 ring-sky-200 shrink-0">
+            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#e7f3fe] to-[#e6f7ef] dark:from-slate-800 dark:to-slate-800/80 border border-sky-200 dark:border-slate-700 flex flex-col sm:flex-row items-center gap-5">
+              <button
+                type="button"
+                onClick={() => setZoomQr(true)}
+                className="group relative w-40 h-40 sm:w-44 sm:h-44 p-2.5 bg-white rounded-2xl shadow-sm ring-2 ring-sky-200 shrink-0 cursor-pointer hover:ring-sky-400 transition"
+                title="Clicca per ingrandire il QR Code a tutto schermo"
+              >
                 <img
                   src={qrBrandImg}
                   alt="QR Code RicordaMi PWA"
-                  className="w-full h-full object-cover rounded-lg"
+                  className="w-full h-full object-contain rounded-lg"
                 />
-              </div>
-              <div className="flex-1 text-center sm:text-left space-y-2">
-                <div className="flex items-center justify-center sm:justify-start space-x-2 font-extrabold text-slate-900 dark:text-white text-base">
-                  <QrCode className="w-5 h-5 text-sky-600 dark:text-sky-400" />
+                <span className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/75 text-white opacity-0 group-hover:opacity-100 transition">
+                  <ZoomIn className="w-4 h-4" />
+                </span>
+              </button>
+              <div className="flex-1 text-center sm:text-left space-y-2.5 min-w-0">
+                <div className="flex items-center justify-center sm:justify-start space-x-2 font-extrabold text-slate-900 dark:text-white text-base sm:text-lg">
+                  <QrCode className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />
                   <span>Scansiona per installare RicordaMi</span>
                 </div>
                 <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                  Inquadra il QR code con la fotocamera per aprire e installare RicordaMi su smartphone o tablet.
+                  Inquadra il QR code (o cliccalo per ingrandirlo) per aprire e installare la PWA su smartphone o tablet:
                 </p>
+                <div className="flex items-center justify-center sm:justify-start gap-2 bg-white/90 dark:bg-slate-900 px-3 py-2 rounded-xl border border-sky-200 dark:border-slate-700">
+                  <a
+                    href={pwaPublicUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs sm:text-sm font-bold text-sky-800 dark:text-sky-300 hover:underline truncate"
+                  >
+                    {pwaPublicUrl}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(pwaPublicUrl)
+                      setCopiedUrl(true)
+                      setTimeout(() => setCopiedUrl(false), 2000)
+                    }}
+                    className="p-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 dark:bg-slate-800 text-sky-900 dark:text-sky-200 transition shrink-0 cursor-pointer"
+                    title="Copia indirizzo PWA"
+                  >
+                    {copiedUrl ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                  </button>
+                </div>
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
                   <a
                     href={qrBrandImg}
@@ -344,6 +381,34 @@ export const AboutWikiModal: React.FC<AboutWikiModalProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Overlay Zoom QR Code a schermo intero per scansione immediata */}
+      {zoomQr && (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-150"
+          onClick={() => setZoomQr(false)}
+        >
+          <div
+            className="bg-white rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h4 className="text-lg font-extrabold text-slate-900">Scansiona QR Code RicordaMi</h4>
+            <img
+              src={qrBrandImg}
+              alt="QR Code RicordaMi Ingrandito"
+              className="w-72 h-72 mx-auto object-contain"
+            />
+            <p className="text-xs font-mono text-slate-600 break-all">{pwaPublicUrl}</p>
+            <button
+              type="button"
+              onClick={() => setZoomQr(false)}
+              className="w-full py-2.5 rounded-xl bg-sky-200 hover:bg-sky-300 text-sky-950 font-extrabold text-sm cursor-pointer"
+            >
+              Chiudi Anteprima QR
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

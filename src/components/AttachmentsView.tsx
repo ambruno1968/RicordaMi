@@ -11,8 +11,10 @@ import {
   FolderOpen,
   Loader2,
   Music,
-  Tag,
   X,
+  Pencil,
+  StickyNote,
+  Check,
 } from 'lucide-react'
 import type { UploadedAttachment } from '../types/attachment.ts'
 import { isRealAttachment } from '../services/api.ts'
@@ -23,9 +25,17 @@ import { formatDateSafe } from '../utils/date.ts'
 
 interface AttachmentsViewProps {
   attachments: UploadedAttachment[]
-  onUploadFile: (file: File, categories?: string[]) => Promise<UploadedAttachment>
+  onUploadFile: (
+    file: File,
+    categories?: string[],
+    meta?: { title?: string; note?: string; date?: string }
+  ) => Promise<UploadedAttachment>
   onDeleteAttachment: (id: string) => void
   onUpdateAttachmentCategories: (id: string, categories: string[]) => Promise<void>
+  onUpdateAttachmentDetails: (
+    id: string,
+    updates: { title?: string; note?: string; date?: string; categories?: string[] }
+  ) => Promise<void>
   onPreviewAttachment: (att: any) => void
   isGoogleDriveConfigured: boolean
 }
@@ -47,7 +57,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
   attachments,
   onUploadFile,
   onDeleteAttachment,
-  onUpdateAttachmentCategories,
+  onUpdateAttachmentDetails,
   onPreviewAttachment,
   isGoogleDriveConfigured,
 }) => {
@@ -57,21 +67,72 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('')
   const [isUploading, setIsUploading] = useState(false)
   const [dragActive, setDragActive] = useState(false)
-  const [editingCatAttId, setEditingCatAttId] = useState<string | null>(null)
+
+  // Campi opzionali Titolo, Nota e Data per il nuovo file in caricamento
+  const [uploadTitle, setUploadTitle] = useState('')
+  const [uploadNote, setUploadNote] = useState('')
+  const [uploadDate, setUploadDate] = useState(() => new Date().toISOString().slice(0, 10))
+
+  // Stato modale modifica Titolo, Nota, Data & Categorie di un allegato esistente
+  const [editingAttId, setEditingAttId] = useState<string | null>(null)
+  const [editTitle, setEditTitle] = useState('')
+  const [editNote, setEditNote] = useState('')
+  const [editDate, setEditDate] = useState('')
+  const [editCats, setEditCats] = useState<string[]>([])
+  const [isSavingDetails, setIsSavingDetails] = useState(false)
 
   useEffect(() => {
     return categoryService.subscribe(setCategories)
   }, [])
+
+  function openEditModal(att: UploadedAttachment) {
+    setEditingAttId(att.id)
+    setEditTitle(att.title || '')
+    setEditNote(att.note || '')
+    setEditDate(att.date || att.createdTime?.slice(0, 10) || new Date().toISOString().slice(0, 10))
+    setEditCats(normalizeAttCategories(att))
+  }
+
+  async function handleSaveEditModal(e: React.FormEvent) {
+    e.preventDefault()
+    if (!editingAttId) return
+    setIsSavingDetails(true)
+    try {
+      await onUpdateAttachmentDetails(editingAttId, {
+        title: editTitle,
+        note: editNote,
+        date: editDate,
+        categories: editCats,
+      })
+      setEditingAttId(null)
+    } finally {
+      setIsSavingDetails(false)
+    }
+  }
 
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return
     setIsUploading(true)
     const defaultCats =
       selectedCategory !== 'all' && selectedCategory !== 'none' ? [selectedCategory] : []
+    const fileArray = Array.from(files)
+    const cleanTitle = uploadTitle.trim()
+    const cleanNote = uploadNote.trim()
+    const cleanDate = uploadDate || new Date().toISOString().slice(0, 10)
+
     try {
-      for (const file of Array.from(files)) {
-        await onUploadFile(file, defaultCats)
+      for (let i = 0; i < fileArray.length; i++) {
+        const file = fileArray[i]
+        const itemTitle =
+          cleanTitle && fileArray.length > 1 ? `${cleanTitle} (${i + 1})` : cleanTitle || undefined
+        await onUploadFile(file, defaultCats, {
+          title: itemTitle,
+          note: cleanNote || undefined,
+          date: cleanDate,
+        })
       }
+      setUploadTitle('')
+      setUploadNote('')
     } finally {
       setIsUploading(false)
     }
@@ -93,20 +154,24 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
     }
 
     if (searchQuery.trim()) {
-      if (!att.name.toLowerCase().includes(searchQuery.toLowerCase())) return false
+      const q = searchQuery.toLowerCase()
+      const matchesName = att.name.toLowerCase().includes(q)
+      const matchesTitle = (att.title || '').toLowerCase().includes(q)
+      const matchesNote = (att.note || '').toLowerCase().includes(q)
+      if (!matchesName && !matchesTitle && !matchesNote) return false
     }
     return true
   })
 
-  const editingAttachment = editingCatAttId
-    ? realAttachments.find((a) => a.id === editingCatAttId) || null
+  const editingAttachment = editingAttId
+    ? realAttachments.find((a) => a.id === editingAttId) || null
     : null
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
-      {/* Pastel Header Banner */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#f1e9fe] via-[#eaeefe] to-[#e4f3fe] dark:from-slate-800 dark:via-purple-950/45 dark:to-slate-800 rounded-3xl p-5 sm:p-8 text-slate-800 dark:text-white shadow-md border border-purple-200/80 dark:border-slate-700">
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+      {/* Pastel Header Banner con inserimento opzionale Titolo & Nota */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#f1e9fe] via-[#eaeefe] to-[#e4f3fe] dark:from-slate-800 dark:via-purple-950/45 dark:to-slate-800 rounded-3xl p-5 sm:p-8 text-slate-800 dark:text-white shadow-md border border-purple-200/80 dark:border-slate-700 space-y-5">
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center space-x-2 text-slate-900 dark:text-white">
               <span>Gestione Allegati &amp; Documenti</span>
@@ -136,6 +201,45 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
           </label>
         </div>
 
+        {/* Campi Titolo, Data e Nota da associare al caricamento (facoltativi) */}
+        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-12 gap-3 bg-white/75 dark:bg-slate-900/55 p-3.5 sm:p-4 rounded-2xl border border-purple-200/70 dark:border-slate-700">
+          <div className="sm:col-span-5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
+              Titolo allegato (facoltativo)
+            </label>
+            <input
+              type="text"
+              value={uploadTitle}
+              onChange={(e) => setUploadTitle(e.target.value)}
+              placeholder="es. Fattura luce, Contratto locazione..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-400"
+            />
+          </div>
+          <div className="sm:col-span-3">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
+              Data documento
+            </label>
+            <input
+              type="date"
+              value={uploadDate}
+              onChange={(e) => setUploadDate(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
+            />
+          </div>
+          <div className="sm:col-span-4">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
+              Nota descrittiva (facoltativa)
+            </label>
+            <input
+              type="text"
+              value={uploadNote}
+              onChange={(e) => setUploadNote(e.target.value)}
+              placeholder="es. Pagata il 02/12, appunti..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-400"
+            />
+          </div>
+        </div>
+
         {/* Drag & Drop Upload Strip */}
         <div
           onDragOver={(e) => {
@@ -161,7 +265,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
               handleFiles(e.dataTransfer.files)
             }
           }}
-          className={`relative z-10 border-2 border-dashed rounded-2xl p-5 text-center transition ${
+          className={`relative z-10 border-2 border-dashed rounded-2xl p-4 sm:p-5 text-center transition ${
             dragActive
               ? 'border-purple-500 bg-white dark:bg-slate-800'
               : 'border-purple-300/90 dark:border-slate-600 bg-white/80 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-900/80'
@@ -180,7 +284,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                 Trascina qui qualsiasi file (immagini, PDF, contratti, ricevute, note vocali)
               </p>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1 font-medium">
-                Verranno salvati in locale e, se collegato, nella tua cartella Google Drive
+                Puoi inserire o modificare Titolo e Nota sia prima del caricamento sia in seguito su ogni scheda
               </p>
             </div>
           )}
@@ -188,9 +292,9 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
       </div>
 
       {/* Filter and Search */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 sm:gap-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md p-3 sm:p-3.5 rounded-2xl sm:rounded-3xl border border-white/80 dark:border-slate-800 shadow-md shadow-indigo-950/5">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-3.5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
         {/* File type filters */}
-        <div className="flex items-center space-x-1 bg-slate-100/80 dark:bg-slate-800 p-1 rounded-xl sm:rounded-2xl overflow-x-auto">
+        <div className="flex items-center space-x-1 bg-slate-100/80 dark:bg-slate-800 p-1.5 rounded-2xl overflow-x-auto">
           {[
             { id: 'all', label: 'Tutti i file' },
             { id: 'image', label: 'Immagini' },
@@ -202,10 +306,10 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
             <button
               key={cat.id}
               onClick={() => setFilterType(cat.id)}
-              className={`px-3 sm:px-3.5 py-1.5 rounded-lg sm:rounded-xl text-xs font-bold whitespace-nowrap transition ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer ${
                 filterType === cat.id
-                  ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                  ? 'bg-[#efe6fd] dark:bg-purple-900/70 text-purple-950 dark:text-purple-200 border border-purple-200 dark:border-purple-700 shadow-2xs font-extrabold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {cat.label}
@@ -214,11 +318,11 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         </div>
 
         {/* Category Select & Search */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <select
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
-            className="flex-1 sm:flex-none min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-purple-500 cursor-pointer"
+            className="flex-1 sm:flex-none min-w-0 px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-purple-400 cursor-pointer"
           >
             <option value="all">Tutte le categorie</option>
             <option value="none">Senza categoria</option>
@@ -229,14 +333,14 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
             ))}
           </select>
 
-          <div className="relative flex-1 sm:w-52 min-w-[140px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+          <div className="relative flex-1 sm:w-64 min-w-[160px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cerca nome file..."
-              className="w-full pl-8 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-500 font-medium"
+              placeholder="Cerca titolo, nota o file..."
+              className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-400 font-medium"
             />
           </div>
         </div>
@@ -244,120 +348,147 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
 
       {/* Files Grid */}
       {filteredAttachments.length === 0 ? (
-        <div className="text-center py-16 bg-white/90 dark:bg-slate-900/90 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8 shadow-sm">
+        <div className="text-center py-16 bg-white/90 dark:bg-slate-900/90 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8 shadow-xs">
           <FolderOpen className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-slate-700 dark:text-slate-300">
+          <h3 className="text-lg font-extrabold text-slate-700 dark:text-slate-300">
             Nessun allegato presente
           </h3>
-          <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-            Carica un file o allegane uno direttamente durante la creazione di eventi o task.
+          <p className="text-sm text-slate-500 mt-1 max-w-sm mx-auto">
+            Carica un file qui sopra (con eventuale titolo e nota) o allegane uno durante la creazione di eventi o task.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredAttachments.map((att) => {
             const cat = getFileTypeCategory(att.mimeType, att.name)
             const attCategories = normalizeAttCategories(att)
+            const hasCustomTitle = Boolean(att.title && att.title.trim())
+            const hasNote = Boolean(att.note && att.note.trim())
 
             return (
               <div
                 key={att.id}
                 onClick={() => onPreviewAttachment(att)}
-                className="group relative p-4 sm:p-5 rounded-3xl bg-white/95 dark:bg-slate-900/95 border border-white/80 dark:border-slate-800 hover:border-purple-400 shadow-md hover:shadow-xl transition cursor-pointer flex flex-col justify-between"
+                className="group relative p-5 rounded-3xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/85 dark:border-slate-800 hover:border-purple-300 shadow-xs hover:shadow-lg transition cursor-pointer flex flex-col justify-between space-y-3"
               >
-                <div className="flex items-start space-x-3.5 mb-3">
-                  <div
-                    className={`p-3 rounded-2xl shadow-xs shrink-0 ${
-                      cat === 'image'
-                        ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                        : cat === 'pdf'
-                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                        : cat === 'audio'
-                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                        : 'bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300'
-                    }`}
-                  >
-                    {cat === 'image' && <ImageIcon className="w-6 h-6" />}
-                    {cat === 'pdf' && <FileText className="w-6 h-6" />}
-                    {cat === 'audio' && <Music className="w-6 h-6" />}
-                    {cat !== 'image' && cat !== 'pdf' && cat !== 'audio' && <File className="w-6 h-6" />}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <h4
-                      className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate group-hover:text-purple-700 transition"
-                      title={att.name}
+                <div className="space-y-3">
+                  <div className="flex items-start space-x-3.5">
+                    <div
+                      className={`p-3 rounded-2xl shrink-0 ${
+                        cat === 'image'
+                          ? 'bg-[#e6edfe] text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                          : cat === 'pdf'
+                            ? 'bg-[#fde8ee] text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                            : cat === 'audio'
+                              ? 'bg-[#e4f7ee] text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'bg-[#f1e9fe] text-purple-800 dark:bg-purple-950/60 dark:text-purple-300'
+                      }`}
                     >
-                      {att.name}
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-0.5 font-medium">
-                      {formatFileSize(att.size)} • {formatDateSafe(att.createdTime)}
-                    </p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg border ${
-                          att.isLocal
-                            ? 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300'
-                            : 'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300'
-                        }`}
-                      >
-                        {att.isLocal ? 'Locale' : 'Google Drive'}
-                      </span>
+                      {cat === 'image' && <ImageIcon className="w-6 h-6" />}
+                      {cat === 'pdf' && <FileText className="w-6 h-6" />}
+                      {cat === 'audio' && <Music className="w-6 h-6" />}
+                      {cat !== 'image' && cat !== 'pdf' && cat !== 'audio' && (
+                        <File className="w-6 h-6" />
+                      )}
+                    </div>
 
-                      {attCategories.map((cId) => {
-                        const style = categoryService.getCategoryStyle(cId)
-                        return (
-                          <span
-                            key={cId}
-                            className={`inline-flex items-center space-x-1 text-[10px] font-bold px-2 py-0.5 rounded-lg border ${style.badge}`}
-                          >
-                            <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
-                            <span>{style.label}</span>
-                          </span>
-                        )
-                      })}
+                    <div className="min-w-0 flex-1">
+                      <h4
+                        className="text-base font-extrabold text-slate-900 dark:text-white break-words line-clamp-2 group-hover:text-purple-800 dark:group-hover:text-purple-300 transition"
+                        title={att.title || att.name}
+                      >
+                        {hasCustomTitle ? att.title : att.name}
+                      </h4>
+                      {hasCustomTitle && (
+                        <p
+                          className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5"
+                          title={att.name}
+                        >
+                          📄 {att.name}
+                        </p>
+                      )}
+                      <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                        {formatFileSize(att.size)} • 📅 {formatDateSafe(att.date || att.createdTime)}
+                      </p>
+
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-block text-xs font-bold px-2 py-0.5 rounded-lg border ${
+                            att.isLocal
+                              ? 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                              : 'bg-[#e5f7ee] text-emerald-900 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-800'
+                          }`}
+                        >
+                          {att.isLocal ? 'Locale' : 'Google Drive'}
+                        </span>
+
+                        {attCategories.map((cId) => {
+                          const style = categoryService.getCategoryStyle(cId)
+                          return (
+                            <span
+                              key={cId}
+                              className={`inline-flex items-center space-x-1 text-xs font-bold px-2 py-0.5 rounded-lg border ${style.badge}`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+                              <span>{style.label}</span>
+                            </span>
+                          )
+                        })}
+                      </div>
                     </div>
                   </div>
+
+                  {/* Box Nota Allegato (se presente) */}
+                  {hasNote && (
+                    <div className="p-3 rounded-2xl bg-[#fff9db]/90 dark:bg-amber-950/35 border border-[#f5dfa3] dark:border-amber-800/60 text-slate-800 dark:text-amber-100 text-sm leading-relaxed whitespace-pre-line line-clamp-3 flex items-start space-x-2">
+                      <StickyNote className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
+                      <span className="flex-1 break-words">{att.note}</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Card Actions */}
-                <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/80 text-xs">
-                  <span className="text-[11px] font-bold text-purple-600 dark:text-purple-400 group-hover:underline">
+                <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/80 text-xs sm:text-sm gap-2">
+                  <span className="font-bold text-purple-700 dark:text-purple-300 group-hover:underline truncate">
                     Apri anteprima
                   </span>
 
-                  <div className="flex items-center space-x-1" onClick={(e) => e.stopPropagation()}>
+                  <div
+                    className="flex items-center space-x-1 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <button
                       type="button"
-                      onClick={() => setEditingCatAttId(att.id)}
-                      className="flex items-center space-x-1 px-2 py-1 text-[11px] font-bold text-slate-500 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/50 rounded-lg transition cursor-pointer"
-                      title="Assegna o modifica categorie del documento"
+                      onClick={() => openEditModal(att)}
+                      className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-[#f3edfe] hover:bg-[#e7dcfa] dark:bg-slate-800 dark:hover:bg-slate-700 border border-purple-200 dark:border-slate-700 rounded-xl transition cursor-pointer"
+                      title="Inserisci o modifica Titolo, Nota e Categorie dell'allegato"
                     >
-                      <Tag className="w-3.5 h-3.5" />
-                      <span>Categorie</span>
+                      <Pencil className="w-3.5 h-3.5 text-purple-700 dark:text-purple-300" />
+                      <span>Titolo &amp; Nota</span>
                     </button>
+
                     {att.webViewLink && (
                       <a
                         href={att.webViewLink}
                         target="_blank"
                         rel="noreferrer"
-                        className="p-1.5 text-slate-400 hover:text-purple-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition"
+                        className="p-1.5 text-slate-500 hover:text-purple-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition"
                         title="Apri su Google Drive"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <ExternalLink className="w-4 h-4" />
                       </a>
                     )}
                     <button
                       type="button"
                       onClick={() => {
-                        if (confirm(`Vuoi eliminare l'allegato "${att.name}"?`)) {
+                        if (confirm(`Vuoi eliminare l'allegato "${att.title || att.name}"?`)) {
                           onDeleteAttachment(att.id)
                         }
                       }}
-                      className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition"
+                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl transition cursor-pointer"
                       title="Elimina allegato"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
@@ -367,54 +498,107 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         </div>
       )}
 
-      {/* Modale Assegnazione Categorie Documento */}
+      {/* Modale Modifica Titolo, Nota & Categorie dell'Allegato */}
       {editingAttachment && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-150 safe-top safe-bottom"
-          onClick={() => setEditingCatAttId(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/45 backdrop-blur-sm animate-in fade-in duration-150 safe-top safe-bottom"
+          onClick={() => setEditingAttId(null)}
         >
-          <div
-            className="relative w-full max-w-md max-h-[88dvh] bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl border border-white/60 dark:border-slate-800 overflow-hidden flex flex-col"
+          <form
+            onSubmit={handleSaveEditModal}
+            className="relative w-full max-w-lg max-h-[90dvh] bg-[#fcfbf9] dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 py-3.5 sm:px-5 sm:py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 shrink-0">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 bg-gradient-to-r from-[#f3edfe] via-[#fcfbf9] to-[#e7f3fe] dark:from-slate-800 dark:to-slate-900 shrink-0">
               <div className="min-w-0 pr-2">
-                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
-                  Categorie Documento
+                <h3 className="text-lg font-extrabold text-slate-900 dark:text-white truncate">
+                  Titolo, Nota &amp; Categorie Allegato
                 </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  {editingAttachment.name}
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 truncate">
+                  File: {editingAttachment.name}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setEditingCatAttId(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0"
+                onClick={() => setEditingAttId(null)}
+                className="p-2 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 rounded-xl hover:bg-white/80 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-4 sm:p-5 overflow-y-auto flex-1">
-              <CategoryPicker
-                values={normalizeAttCategories(editingAttachment)}
-                onChange={(nextCats) => {
-                  onUpdateAttachmentCategories(editingAttachment.id, nextCats)
-                }}
-                label="Assegna Categorie"
-              />
+            <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    Titolo personalizzato
+                  </label>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    placeholder="es. Fattura Elettricità, Contratto..."
+                    className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    Data
+                  </label>
+                  <input
+                    type="date"
+                    value={editDate}
+                    onChange={(e) => setEditDate(e.target.value)}
+                    className="w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                  Nota / Appunti sull&apos;allegato
+                </label>
+                <textarea
+                  rows={4}
+                  value={editNote}
+                  onChange={(e) => setEditNote(e.target.value)}
+                  placeholder="Inserisci una nota, una scadenza o dettagli utili su questo documento..."
+                  className="w-full p-4 rounded-2xl bg-[#fffbeb] dark:bg-slate-800 border border-amber-200 dark:border-slate-700 text-sm sm:text-base font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-amber-400 resize-none leading-relaxed"
+                />
+              </div>
+
+              <div className="pt-1">
+                <CategoryPicker
+                  values={editCats}
+                  onChange={setEditCats}
+                  label="Categorie Documento"
+                />
+              </div>
             </div>
 
-            <div className="px-4 py-3 sm:px-5 sm:py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 flex justify-end shrink-0">
+            <div className="px-5 py-4 border-t border-slate-200/80 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-800/60 flex items-center justify-end gap-2.5 shrink-0">
               <button
                 type="button"
-                onClick={() => setEditingCatAttId(null)}
-                className="px-5 py-2 text-xs font-black text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 rounded-xl shadow-md transition cursor-pointer"
+                onClick={() => setEditingAttId(null)}
+                className="px-4 py-2.5 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
               >
-                Fatto
+                Annulla
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingDetails}
+                className="inline-flex items-center space-x-2 px-5 py-2.5 text-sm font-extrabold text-purple-950 dark:text-white bg-[#e3d4fc] hover:bg-[#d5c0fa] dark:bg-purple-700 dark:hover:bg-purple-600 border border-purple-300 dark:border-purple-600 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50"
+              >
+                {isSavingDetails ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Check className="w-4 h-4" />
+                )}
+                <span>Salva Dettagli</span>
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>

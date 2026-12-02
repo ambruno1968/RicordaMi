@@ -3,6 +3,8 @@ export type EventCategory = string
 export interface EventAttachment {
   id: string
   name: string
+  title?: string
+  note?: string
   mimeType: string
   size: number
   url?: string

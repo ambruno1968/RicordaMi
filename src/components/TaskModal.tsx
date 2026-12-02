@@ -14,6 +14,7 @@ import {
   CalendarPlus,
   Mic,
   Music,
+  Pencil,
 } from 'lucide-react'
 import type { AppTaskItem, TaskPriority } from '../types/task.ts'
 import { PRIORITY_CONFIG } from '../types/task.ts'
@@ -57,6 +58,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [dragActive, setDragActive] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [showAudioRecorder, setShowAudioRecorder] = useState(false)
+  const [editingAttMetaId, setEditingAttMetaId] = useState<string | null>(null)
 
   async function handleDeleteAttachment(att: EventAttachment) {
     const ok = window.confirm(
@@ -82,6 +84,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       const newAtts: EventAttachment[] = uploadedResults.map((u) => ({
         id: u.id,
         name: u.name,
+        title: u.title,
+        note: u.note,
         mimeType: u.mimeType,
         size: u.size,
         webViewLink: u.webViewLink,
@@ -435,40 +439,111 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             </div>
 
             {attachments.length > 0 && (
-              <div className="mt-2.5 space-y-1.5">
+              <div className="mt-2.5 space-y-2">
                 {attachments.map((att) => {
                   const cat = getFileTypeCategory(att.mimeType, att.name)
+                  const isEditingMeta = editingAttMetaId === att.id
                   return (
                     <div
                       key={att.id}
-                      className="flex items-center justify-between p-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xs"
+                      className="p-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xs space-y-2"
                     >
-                      <button
-                        type="button"
-                        onClick={() => onPreviewAttachment && onPreviewAttachment(att)}
-                        className="flex items-center space-x-2 overflow-hidden text-left flex-1 hover:text-emerald-600"
-                      >
-                        <div className="p-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shrink-0">
-                          {cat === 'image' ? (
-                            <ImageIcon className="w-3.5 h-3.5" />
-                          ) : cat === 'audio' ? (
-                            <Music className="w-3.5 h-3.5" />
-                          ) : (
-                            <FileText className="w-3.5 h-3.5" />
-                          )}
+                      <div className="flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => onPreviewAttachment && onPreviewAttachment(att)}
+                          className="flex items-center space-x-2.5 overflow-hidden text-left flex-1 hover:text-emerald-600 cursor-pointer"
+                        >
+                          <div className="p-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shrink-0">
+                            {cat === 'image' ? (
+                              <ImageIcon className="w-4 h-4" />
+                            ) : cat === 'audio' ? (
+                              <Music className="w-4 h-4" />
+                            ) : (
+                              <FileText className="w-4 h-4" />
+                            )}
+                          </div>
+                          <div className="truncate">
+                            <p className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
+                              {att.title || att.name}
+                            </p>
+                            {(att.title || att.note) && (
+                              <p className="text-xs text-slate-500 truncate">
+                                {att.title ? att.name : ''}
+                                {att.title && att.note ? ' • ' : ''}
+                                {att.note ? `📝 ${att.note}` : ''}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                        <div className="flex items-center space-x-1 ml-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingAttMetaId(isEditingMeta ? null : att.id)
+                            }
+                            className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
+                            title="Inserisci o modifica Titolo e Nota dell'allegato"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAttachment(att)}
+                            className="p-1.5 text-slate-400 hover:text-rose-500 rounded-xl cursor-pointer"
+                            title="Elimina definitivamente l'allegato"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
-                          {att.name}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteAttachment(att)}
-                        className="p-1 text-slate-400 hover:text-rose-500 rounded ml-2"
-                        title="Elimina definitivamente l'allegato anche da Google Drive"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      </div>
+
+                      {isEditingMeta && (
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={att.title || ''}
+                            onChange={(e) => {
+                              const val = e.target.value
+                              setAttachments((prev) =>
+                                prev.map((a) => (a.id === att.id ? { ...a, title: val } : a))
+                              )
+                            }}
+                            onBlur={() => {
+                              api
+                                .updateAttachmentDetails(att.id, {
+                                  title: att.title,
+                                  note: att.note,
+                                  categories,
+                                })
+                                .catch(() => {})
+                            }}
+                            placeholder="Titolo allegato..."
+                            className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-400"
+                          />
+                          <input
+                            type="text"
+                            value={att.note || ''}
+                            onChange={(e) => {
+                              const val = e.target.value
+                              setAttachments((prev) =>
+                                prev.map((a) => (a.id === att.id ? { ...a, note: val } : a))
+                              )
+                            }}
+                            onBlur={() => {
+                              api
+                                .updateAttachmentDetails(att.id, {
+                                  title: att.title,
+                                  note: att.note,
+                                  categories,
+                                })
+                                .catch(() => {})
+                            }}
+                            placeholder="Nota sull'allegato..."
+                            className="px-3 py-1.5 rounded-xl bg-[#fffbeb] dark:bg-slate-900 border border-amber-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-400"
+                          />
+                        </div>
+                      )}
                     </div>
                   )
                 })}

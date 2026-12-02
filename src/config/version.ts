@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v0.9.0'
+export const APP_VERSION = 'v0.10.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '0.9.0',
+  version: '0.10.0',
   releaseDate: '2 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,19 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '0.10.0',
+    date: '02/12/2026',
+    title: 'Diario Attività Svolte, Ricerca Veloce, Testata Fissa & Allegati con Titolo, Nota e Data',
+    type: 'minor',
+    changes: [
+      'Nuova sezione "Diario" per annotare giorno per giorno le attività svolte (con orario, categoria e note) e rivedere automaticamente i task completati e i documenti caricati nella giornata.',
+      'Gestione Allegati potenziata con inserimento/modifica di Titolo personalizzato, Nota descrittiva e Data documento (salvati anche su Google Drive), con registrazione automatica di un task completato "Documento caricato".',
+      'Barra di ricerca generale veloce (Cerca... / Ctrl+K) sempre accessibile nella testata superiore per cercare istantaneamente tra Agenda, Task, Diario, Note e Allegati.',
+      'Testata superiore bloccata fissa in alto: scorre esclusivamente il corpo della pagina.',
+      'QR Code PWA rigenerato ad alta leggibilità con ingrandimento a tutto schermo e copia rapida dell\'indirizzo nella scheda Crediti & QR.',
+    ],
+  },
   {
     version: '0.9.0',
     date: '02/12/2026',

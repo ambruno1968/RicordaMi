@@ -6,6 +6,7 @@ import type { AppCalendarEvent } from '../types/event.ts'
 import type { UploadedAttachment } from '../types/attachment.ts'
 import type { AppTaskItem } from '../types/task.ts'
 import type { AppNoteItem } from '../types/note.ts'
+import type { AppDiaryEntry } from '../types/diary.ts'
 import type { CategoriesCloudPayload } from '../types/category.ts'
 import { localDB } from './db.ts'
 
@@ -58,6 +59,7 @@ const STORAGE_KEYS = {
   ATTACHMENTS_FOLDER_ID: 'ricordami_attachments_folder_id',
   VOICE_FOLDER_ID: 'ricordami_voice_folder_id',
   NOTES_FOLDER_ID: 'ricordami_notes_folder_id',
+  DIARY_FOLDER_ID: 'ricordami_diary_folder_id',
   RECENT_EVENTS: 'ricordami_recent_events_v1',
   DELETED_EVENTS: 'ricordami_deleted_events_v1',
 }
@@ -78,6 +80,7 @@ class GoogleClientSide {
   private cachedAttachmentsFolderId: string | null = null
   private cachedVoiceFolderId: string | null = null
   private cachedNotesFolderId: string | null = null
+  private cachedDiaryFolderId: string | null = null
   private refreshTimer: any = null
   private refreshPromise: Promise<string | null> | null = null
   private reorganizePromise: Promise<void> | null = null
@@ -1289,6 +1292,66 @@ class GoogleClientSide {
     return []
   }
 
+  private buildDriveDescriptionAndProps(
+    categories: string[],
+    title?: string,
+    note?: string,
+    date?: string
+  ): { description: string; appProperties: Record<string, string> } {
+    const cleanCats = categories.filter((c) => c && c.trim().length > 0)
+    const cleanTitle = (title || '').trim()
+    const cleanNote = (note || '').trim()
+    const cleanDate = (date || '').trim()
+
+    const description =
+      cleanTitle && cleanNote
+        ? `${cleanTitle}\n${cleanNote}`
+        : cleanTitle
+          ? cleanTitle
+          : cleanNote
+
+    const appProperties: Record<string, string> = {
+      ricordami_tlen: String(cleanTitle.length),
+      ricordami_categories: cleanCats.length > 0 ? JSON.stringify(cleanCats) : '',
+      ricordami_date: cleanDate,
+    }
+
+    return { description, appProperties }
+  }
+
+  private parseDriveTitleAndNote(
+    description?: string,
+    appProperties?: Record<string, string>
+  ): { title?: string; note?: string; date?: string } {
+    const date = appProperties?.ricordami_date?.trim() || undefined
+    const rawDesc = description || ''
+    if (!rawDesc.trim()) return { date }
+
+    if (appProperties && appProperties.ricordami_tlen !== undefined) {
+      const tlen = Number(appProperties.ricordami_tlen || 0)
+      if (!isNaN(tlen) && tlen > 0) {
+        const title = rawDesc.slice(0, tlen).trim()
+        const note = rawDesc.slice(tlen).replace(/^\r?\n/, '').trim()
+        return {
+          title: title || undefined,
+          note: note || undefined,
+          date,
+        }
+      }
+      return {
+        note: rawDesc.trim() || undefined,
+        date,
+      }
+    }
+
+    // Ignora vecchie descrizioni di sistema automatiche
+    if (rawDesc.startsWith('Allegato caricato tramite ')) {
+      return { date }
+    }
+
+    return { note: rawDesc.trim() || undefined, date }
+  }
+
   private isVoiceNoteFile(mimeType?: string, fileName?: string): boolean {
     const mime = (mimeType || '').toLowerCase()
     const name = (fileName || '').toLowerCase()
@@ -1384,7 +1447,22 @@ class GoogleClientSide {
     return id
   }
 
-  public async uploadFile(file: File, categories: string[] = []): Promise<UploadedAttachment> {
+  public async resolveDiaryArchiveFolderId(): Promise<string> {
+    if (this.cachedDiaryFolderId) return this.cachedDiaryFolderId
+    const id = await this.resolveSubfolderId(
+      'Archivio_Diario',
+      STORAGE_KEYS.DIARY_FOLDER_ID,
+      'Archivio del diario attività svolte RicordaMi'
+    )
+    this.cachedDiaryFolderId = id
+    return id
+  }
+
+  public async uploadFile(
+    file: File,
+    categories: string[] = [],
+    meta?: { title?: string; note?: string; date?: string }
+  ): Promise<UploadedAttachment> {
     const isVoice = this.isVoiceNoteFile(file.type, file.name)
     const folderId = isVoice
       ? await this.resolveVoiceNotesArchiveFolderId()
@@ -1395,17 +1473,21 @@ class GoogleClientSide {
     const closeDelim = `\r\n--${boundary}--`
 
     const cleanCats = categories.filter((c) => c && c.trim().length > 0)
+    const { description, appProperties } = this.buildDriveDescriptionAndProps(
+      cleanCats,
+      meta?.title,
+      meta?.note,
+      meta?.date
+    )
+
     const metadata: Record<string, any> = {
       name: file.name,
       mimeType: file.type || 'application/octet-stream',
+      description,
+      appProperties,
     }
     if (folderId) {
       metadata.parents = [folderId]
-    }
-    if (cleanCats.length > 0) {
-      metadata.appProperties = {
-        ricordami_categories: JSON.stringify(cleanCats),
-      }
     }
 
     const metadataPart = new Blob(
@@ -1422,7 +1504,7 @@ class GoogleClientSide {
     const multipartBody = new Blob([metadataPart, file, endPart])
 
     const uploadRes = await this.fetchWithAuth(
-      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,webViewLink,webContentLink,createdTime,appProperties',
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,description,mimeType,size,webViewLink,webContentLink,createdTime,appProperties',
       {
         method: 'POST',
         headers: {
@@ -1441,10 +1523,16 @@ class GoogleClientSide {
     const uploaded = await uploadRes.json()
     const uploadedCats = this.parseDriveAttachmentCategories(uploaded.appProperties)
     const finalCats = uploadedCats.length > 0 ? uploadedCats : cleanCats
+    const parsedMeta = this.parseDriveTitleAndNote(uploaded.description, uploaded.appProperties)
 
     return {
       id: uploaded.id,
       name: uploaded.name || file.name,
+      title: parsedMeta.title ?? (meta?.title?.trim() || undefined),
+      note: parsedMeta.note ?? (meta?.note?.trim() || undefined),
+      date:
+        parsedMeta.date ??
+        (meta?.date?.trim() || (uploaded.createdTime || new Date().toISOString()).slice(0, 10)),
       mimeType: uploaded.mimeType || file.type,
       size: Number(uploaded.size || file.size),
       webViewLink: uploaded.webViewLink || `https://drive.google.com/file/d/${uploaded.id}/view`,
@@ -1453,6 +1541,38 @@ class GoogleClientSide {
       isLocal: false,
       categories: finalCats,
       category: finalCats.length > 0 ? finalCats.join(',') : undefined,
+    }
+  }
+
+  public async updateDriveFileMetadata(
+    fileId: string,
+    payload: { categories?: string[]; title?: string; note?: string; date?: string }
+  ): Promise<void> {
+    const cleanCats = (payload.categories || []).filter((c) => c && c.trim().length > 0)
+    const { description, appProperties } = this.buildDriveDescriptionAndProps(
+      cleanCats,
+      payload.title,
+      payload.note,
+      payload.date
+    )
+
+    const res = await this.fetchWithAuth(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,description,appProperties`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          description,
+          appProperties,
+        }),
+      }
+    )
+    if (!res.ok) {
+      throw new Error(
+        `Errore aggiornamento metadati file Drive (${res.status}): ${res.statusText}`
+      )
     }
   }
 
@@ -1467,7 +1587,7 @@ class GoogleClientSide {
         },
         body: JSON.stringify({
           appProperties: {
-            ricordami_categories: JSON.stringify(cleanCats),
+            ricordami_categories: cleanCats.length > 0 ? JSON.stringify(cleanCats) : '',
           },
         }),
       }
@@ -1488,6 +1608,7 @@ class GoogleClientSide {
       n === '_tasks_index.json' ||
       n === '_categories.json' ||
       n === '_notes.json' ||
+      n === '_diary.json' ||
       n.includes('client secret') ||
       n.includes('service-account')
     ) {
@@ -1570,7 +1691,7 @@ class GoogleClientSide {
     const res = await this.fetchWithAuth(
       `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
         query
-      )}&fields=files(id,name,mimeType,size,webViewLink,webContentLink,createdTime,appProperties)&pageSize=200&orderBy=createdTime%20desc`,
+      )}&fields=files(id,name,description,mimeType,size,webViewLink,webContentLink,createdTime,appProperties)&pageSize=200&orderBy=createdTime%20desc`,
       { cache: 'no-store' }
     )
 
@@ -1590,14 +1711,19 @@ class GoogleClientSide {
 
     return realFiles.map((f) => {
       const cats = this.parseDriveAttachmentCategories(f.appProperties)
+      const meta = this.parseDriveTitleAndNote(f.description, f.appProperties)
+      const created = f.createdTime || new Date().toISOString()
       return {
         id: f.id,
         name: f.name,
+        title: meta.title,
+        note: meta.note,
+        date: meta.date || created.slice(0, 10),
         mimeType: f.mimeType,
         size: Number(f.size || 0),
         webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
         webContentLink: f.webContentLink,
-        createdTime: f.createdTime || new Date().toISOString(),
+        createdTime: created,
         isLocal: false,
         categories: cats,
         category: cats.length > 0 ? cats.join(',') : undefined,
@@ -2116,6 +2242,46 @@ class GoogleClientSide {
       )
     } catch (e) {
       console.warn('[Google Drive Notes] Errore salvataggio _notes.json:', e)
+    }
+  }
+
+  public async getDriveDiary(): Promise<AppDiaryEntry[] | null> {
+    try {
+      const query = `name = '_diary.json' and trashed = false`
+      const res = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+          query
+        )}&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)&pageSize=5`,
+        { cache: 'no-store' }
+      )
+      if (!res.ok) return null
+      const data = await res.json()
+      const file = data.files?.[0]
+      if (!file?.id) return []
+      const contentRes = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`,
+        { cache: 'no-store' }
+      )
+      if (!contentRes.ok) return null
+      const parsed = await contentRes.json()
+      return Array.isArray(parsed) ? parsed : []
+    } catch (e) {
+      console.warn('[Google Drive Diary] Errore lettura _diary.json:', e)
+      return null
+    }
+  }
+
+  public async saveDriveDiary(entries: AppDiaryEntry[]): Promise<void> {
+    try {
+      const folderId = await this.resolveDiaryArchiveFolderId()
+      await this.uploadOrUpdateJsonFile(
+        folderId,
+        '_diary.json',
+        entries,
+        'Diario attività svolte RicordaMi'
+      )
+    } catch (e) {
+      console.warn('[Google Drive Diary] Errore salvataggio _diary.json:', e)
     }
   }
 }

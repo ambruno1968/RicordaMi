@@ -1,6 +1,9 @@
 export interface UploadedAttachment {
   id: string
   name: string
+  title?: string
+  note?: string
+  date?: string // YYYY-MM-DD
   mimeType: string
   size: number
   webViewLink?: string
@@ -11,4 +14,3 @@ export interface UploadedAttachment {
   category?: string
   categories?: string[]
 }
-
