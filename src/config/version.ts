@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v0.11.0'
+export const APP_VERSION = 'v1.0.0'
 
 export interface AppCredits {
   appName: string
@@ -24,8 +24,8 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '0.11.0',
-  releaseDate: '2 Dicembre 2026',
+  version: '1.0.0',
+  releaseDate: '3 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
   description:
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.0.0',
+    date: '03/12/2026',
+    title: 'Prima Release Ufficiale RicordaMi con OAuth 2.0 Google Cloud Integrato',
+    type: 'major',
+    changes: [
+      'Integrato il Client ID OAuth 2.0 ufficiale Google Cloud dell\'applicazione per l\'accesso diretto e personale al proprio Account Google.',
+      'Consolidate tutte le sezioni principali: Agenda & Calendario, Diario automatico delle attività svolte, Task, Note Post-it, Documenti & Allegati e Ricerca Veloce.',
+    ],
+  },
   {
     version: '0.11.0',
     date: '02/12/2026',

@@ -69,7 +69,7 @@ export default defineConfig({
       },
       workbox: {
         // Prefisso cache univoco per isolare e forzare aggiornamento PWA
-        cacheId: 'ricordami-pwa-v0.11.0',
+        cacheId: 'ricordami-pwa-v1.0.0',
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         runtimeCaching: [
           {

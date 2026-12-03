@@ -7,6 +7,13 @@
 
 ---
 
+## [v1.0.0] — 3 Dicembre 2026
+### Prima Release Ufficiale RicordaMi con OAuth 2.0 Google Cloud Integrato
+- **Autenticazione Google OAuth 2.0 Ufficiale:** integrato il Client ID Google Cloud dell'app per il riconoscimento diretto e il collegamento sicuro con il proprio account Google personale.
+- **Suite Completa RicordaMi:** Agenda & Calendario, Diario automatico delle attività svolte, Task, Note Post-it, Documenti & Allegati con titolo/nota/data e Ricerca Generale Veloce.
+
+---
+
 ## [v0.11.0] — 2 Dicembre 2026
 ### Diario Automatico Completo, Testate Compatte & Fix Duplicazione Task
 - **Diario Automatico:** registrazione automatica nella giornata degli appuntamenti passati, dei task completati e delle note inserite nel giorno.

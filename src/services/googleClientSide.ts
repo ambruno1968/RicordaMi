@@ -26,10 +26,13 @@ export interface GoogleCalendarOption {
   backgroundColor?: string
 }
 
-// Configurazione OAuth dell'applicazione RicordaMi (nessun account preimpostato).
-// Quando saranno fornite le credenziali ufficiali Google Cloud dell'app, impostare VITE_GOOGLE_CLIENT_ID o defaultClientId.
+// Configurazione OAuth ufficiale dell'applicazione RicordaMi (nessun account utente preimpostato).
+// Il Client ID pubblico OAuth 2.0 identifica l'app su Google Cloud (ricordami-516509) per il login personale dell'utente.
 export const GOOGLE_APP_CONFIG = {
-  defaultClientId: (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim(),
+  defaultClientId: (
+    import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+    '761035424002-or0ourvmc7jbo82q0l795esf3qf1jmb2.apps.googleusercontent.com'
+  ).trim(),
   defaultCalendarId: 'primary',
   defaultCalendarName: 'Calendario Principale',
   defaultDriveFolderName: 'RicordaMi_Archivio',
