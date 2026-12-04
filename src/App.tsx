@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Navbar, type NavView } from './components/Navbar.tsx'
 import { CalendarView } from './components/CalendarView.tsx'
 import { TaskListView } from './components/TaskListView.tsx'
@@ -24,7 +24,8 @@ import type { UploadedAttachment } from './types/attachment.ts'
 import { exportEventsToIcs } from './utils/ics.ts'
 import { api, clearAppCaches, type GoogleStatus } from './services/api.ts'
 import { googleClientSide } from './services/googleClientSide.ts'
-import { categoryService } from './services/categoryService.ts'
+import { categoryService, normalizeCategories } from './services/categoryService.ts'
+import { CategoryManagerModal } from './components/CategoryManagerModal.tsx'
 import { notificationService } from './services/notifications.ts'
 import { Loader2, CheckCircle } from 'lucide-react'
 import { APP_VERSION } from './config/version.ts'
@@ -112,6 +113,7 @@ export function App() {
   const [isDeadlinesOpen, setIsDeadlinesOpen] = useState(false)
   const [isAboutOpen, setIsAboutOpen] = useState(false)
   const [aboutInitialTab, setAboutInitialTab] = useState<AboutTabType>('wiki')
+  const [isCategoryManagerOpen, setIsCategoryManagerOpen] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [searchInitialQuery, setSearchInitialQuery] = useState('')
 
@@ -264,9 +266,9 @@ export function App() {
     }
 
     // All'accesso o primo avvio di sessione, pulisce la cache completamente in automatico e sincronizza
-    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v1_1_2')
+    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v1_2_0')
     if (!sessionCacheCleared || justConnected) {
-      sessionStorage.setItem('ricordami_cache_cleared_v1_1_2', 'true')
+      sessionStorage.setItem('ricordami_cache_cleared_v1_2_0', 'true')
       loadAllData(justConnected, true)
     } else {
       loadAllData()
@@ -831,6 +833,52 @@ export function App() {
     }
   }
 
+  const categoryUsageCounts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    const allItems: Array<{ category?: string; categories?: string[] }> = [
+      ...events,
+      ...tasks,
+      ...notes,
+      ...diaryEntries,
+      ...attachments,
+    ]
+    for (const item of allItems) {
+      for (const raw of normalizeCategories(item)) {
+        const key = raw.toLowerCase()
+        counts[key] = (counts[key] || 0) + 1
+      }
+    }
+    return counts
+  }, [events, tasks, notes, diaryEntries, attachments])
+
+  const collectUsedCategories = useCallback(() => {
+    const used: string[] = []
+    const allItems: Array<{ category?: string; categories?: string[] }> = [
+      ...events,
+      ...tasks,
+      ...notes,
+      ...diaryEntries,
+      ...attachments,
+    ]
+    for (const item of allItems) {
+      for (const raw of normalizeCategories(item)) {
+        used.push(raw)
+      }
+    }
+    return used
+  }, [events, tasks, notes, diaryEntries, attachments])
+
+  useEffect(() => {
+    if (loading) return
+    const used = collectUsedCategories()
+    if (used.length === 0) return
+    const alreadyPruned = localStorage.getItem('ricordami_cats_aligned_v1_2') === 'true'
+    categoryService.syncFromUsedCategories(used, { pruneUnused: !alreadyPruned })
+    if (!alreadyPruned) {
+      localStorage.setItem('ricordami_cats_aligned_v1_2', 'true')
+    }
+  }, [loading, collectUsedCategories])
+
   const pendingTasksCount = tasks.filter((t) => !t.completed).length
 
   return (
@@ -1037,6 +1085,16 @@ export function App() {
         isOpen={isAboutOpen}
         onClose={() => setIsAboutOpen(false)}
         initialTab={aboutInitialTab}
+        categoryUsageCounts={categoryUsageCounts}
+        onAlignCategories={() =>
+          categoryService.syncFromUsedCategories(collectUsedCategories(), { pruneUnused: true })
+        }
+        onOpenCategoryManager={() => setIsCategoryManagerOpen(true)}
+      />
+
+      <CategoryManagerModal
+        isOpen={isCategoryManagerOpen}
+        onClose={() => setIsCategoryManagerOpen(false)}
       />
 
       <CommandPalette

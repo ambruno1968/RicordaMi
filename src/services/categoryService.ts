@@ -416,6 +416,88 @@ class CategoryService {
     return [...this.categories]
   }
 
+  public syncFromUsedCategories(
+    usedRawCategories: string[],
+    options?: { pruneUnused?: boolean }
+  ): { added: AppCategoryItem[]; removed: AppCategoryItem[] } {
+    const cleanUsed = Array.from(
+      new Set(
+        usedRawCategories
+          .map((c) => (typeof c === 'string' ? c.trim() : ''))
+          .filter((c) => Boolean(c) && c.toLowerCase() !== 'altro')
+      )
+    )
+    const usedLowerSet = new Set(cleanUsed.map((c) => c.toLowerCase()))
+    const paletteKeys: CategoryColorName[] = [
+      'teal',
+      'sky',
+      'indigo',
+      'emerald',
+      'rose',
+      'amber',
+      'purple',
+    ]
+
+    const added: AppCategoryItem[] = []
+    const removed: AppCategoryItem[] = []
+
+    const formatImportedLabel = (raw: string): string => {
+      const spaced = raw.replace(/[_-]+/g, ' ').trim()
+      if (!spaced) return raw
+      if (spaced === spaced.toUpperCase() || spaced === spaced.toLowerCase()) {
+        return spaced
+          .split(/\s+/)
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+          .join(' ')
+      }
+      return spaced
+    }
+
+    for (const raw of cleanUsed) {
+      const lower = raw.toLowerCase()
+      const exists = this.categories.some(
+        (c) => c.id.toLowerCase() === lower || c.label.toLowerCase() === lower
+      )
+      if (!exists) {
+        const color = paletteKeys[(this.categories.length + added.length) % paletteKeys.length]
+        const newCat: AppCategoryItem = {
+          id: raw,
+          label: formatImportedLabel(raw),
+          color,
+        }
+        this.categories.push(newCat)
+        this.deletedIds = this.deletedIds.filter((d) => d.toLowerCase() !== lower)
+        added.push(newCat)
+      }
+    }
+
+    if (options?.pruneUnused) {
+      const kept: AppCategoryItem[] = []
+      for (const cat of this.categories) {
+        const isUsed =
+          usedLowerSet.has(cat.id.toLowerCase()) ||
+          usedLowerSet.has(cat.label.toLowerCase())
+        if (isUsed) {
+          kept.push(cat)
+        } else {
+          removed.push(cat)
+          if (!this.deletedIds.includes(cat.id)) {
+            this.deletedIds.push(cat.id)
+          }
+        }
+      }
+      this.categories = kept
+    }
+
+    if (added.length > 0 || removed.length > 0) {
+      this.explicitReset = false
+      this.updatedAt = Date.now()
+      this.save(true)
+    }
+
+    return { added, removed }
+  }
+
   public getCategoryStyle(catIdOrName?: string): CategoryStyle {
     if (!catIdOrName) {
       const def = COLOR_PALETTE.teal

@@ -15,9 +15,11 @@ import {
   Music,
   Share2,
   Pencil,
+  Copy,
 } from 'lucide-react'
 import type { AppCalendarEvent, EventAttachment } from '../types/event.ts'
 import { api } from '../services/api.ts'
+import { googleClientSide, type GoogleCalendarOption } from '../services/googleClientSide.ts'
 import { formatFileSize, getFileTypeCategory } from '../utils/file.ts'
 import { AudioRecorder } from './AudioRecorder.tsx'
 import { CategoryPicker } from './CategoryPicker.tsx'
@@ -78,8 +80,14 @@ export const EventModal: React.FC<EventModalProps> = ({
   onDelete,
   onPreviewAttachment,
 }) => {
-  const isEditing = Boolean(event?.id)
-  const isReadOnly = Boolean(event?.readOnly)
+  const [isDuplicateMode, setIsDuplicateMode] = useState(false)
+  const isEditing = Boolean(event?.id) && !isDuplicateMode
+  const isReadOnly = Boolean(event?.readOnly) && !isDuplicateMode
+
+  const [writableCalendars, setWritableCalendars] = useState<GoogleCalendarOption[]>([])
+  const [targetCalendarId, setTargetCalendarId] = useState<string>(
+    event?.calendarId && !event?.readOnly ? event.calendarId : ''
+  )
 
   const defaultStart = initialDate
     ? `${initialDate}T09:00`
@@ -107,6 +115,32 @@ export const EventModal: React.FC<EventModalProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [isShareModalOpen, setIsShareModalOpen] = useState(false)
   const [editingAttMetaId, setEditingAttMetaId] = useState<string | null>(null)
+
+  React.useEffect(() => {
+    if (!googleClientSide.isConnected()) return
+    Promise.all([
+      googleClientSide.listUserCalendars(),
+      googleClientSide.resolveCalendarId(),
+    ])
+      .then(([cals, defaultCalId]) => {
+        const writable = cals.filter((c) => !googleClientSide.isCalendarReadOnly(c.accessRole))
+        setWritableCalendars(writable)
+        setTargetCalendarId((prev) => {
+          if (prev && writable.some((w) => w.id === prev)) return prev
+          const match = writable.find((w) => w.id === defaultCalId) || writable[0]
+          return match?.id || defaultCalId || 'primary'
+        })
+      })
+      .catch(() => {})
+  }, [])
+
+  function handleSwitchToDuplicate() {
+    setIsDuplicateMode(true)
+    setConfirmDelete(false)
+    if (!targetCalendarId && writableCalendars.length > 0) {
+      setTargetCalendarId(writableCalendars[0].id)
+    }
+  }
 
   // Gestione cambio orario di inizio con aggiornamento automatico orario di fine (uguale o superiore)
   function handleStartChange(newStart: string) {
@@ -215,6 +249,8 @@ export const EventModal: React.FC<EventModalProps> = ({
     setIsSaving(true)
     try {
       const finalEnd = !end || end < start ? start : end
+      const chosenCal = writableCalendars.find((c) => c.id === targetCalendarId)
+      const effectiveCalId = targetCalendarId || (!isDuplicateMode ? event?.calendarId : undefined)
       const eventData: Omit<AppCalendarEvent, 'id'> = {
         title: title.trim(),
         description: description.trim(),
@@ -225,14 +261,52 @@ export const EventModal: React.FC<EventModalProps> = ({
         categories,
         category: categories.length > 0 ? categories.join(',') : undefined,
         attachments,
+        calendarId: effectiveCalId,
+        calendarName: chosenCal?.summary || (!isDuplicateMode ? event?.calendarName : undefined),
+        calendarColor: chosenCal
+          ? googleClientSide.getEffectiveCalendarColor(chosenCal.id, chosenCal.backgroundColor)
+          : !isDuplicateMode
+            ? event?.calendarColor
+            : undefined,
       }
 
       let saved: AppCalendarEvent
       if (isEditing && event) {
-        const res = await api.updateEvent(event.id, { ...eventData, calendarId: event.calendarId })
-        saved = res || { ...eventData, id: event.id, calendarId: event.calendarId }
+        const originalCalId = event.calendarId
+        const nextCalId = targetCalendarId || originalCalId
+        if (
+          googleClientSide.isConnected() &&
+          originalCalId &&
+          nextCalId &&
+          nextCalId !== originalCalId
+        ) {
+          await googleClientSide.moveCalendarEvent(event.id, originalCalId, nextCalId)
+        }
+        const res = await api.updateEvent(event.id, { ...eventData, calendarId: nextCalId })
+        saved = res || { ...eventData, id: event.id, calendarId: nextCalId }
+        if (chosenCal) {
+          saved = {
+            ...saved,
+            calendarId: nextCalId,
+            calendarName: chosenCal.summary,
+            calendarColor: googleClientSide.getEffectiveCalendarColor(
+              chosenCal.id,
+              chosenCal.backgroundColor
+            ),
+          }
+        }
       } else {
         saved = await api.createEvent(eventData)
+        if (chosenCal) {
+          saved = {
+            ...saved,
+            calendarName: chosenCal.summary,
+            calendarColor: googleClientSide.getEffectiveCalendarColor(
+              chosenCal.id,
+              chosenCal.backgroundColor
+            ),
+          }
+        }
       }
 
       onSave(saved)
@@ -256,7 +330,13 @@ export const EventModal: React.FC<EventModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
-                {isReadOnly ? 'Dettagli Evento (Solo lettura)' : isEditing ? 'Modifica Evento' : 'Nuovo Evento in Agenda'}
+                {isDuplicateMode
+                  ? 'Duplica Evento (Nuovo)'
+                  : isReadOnly
+                    ? 'Dettagli Evento (Solo lettura)'
+                    : isEditing
+                      ? 'Modifica Evento'
+                      : 'Nuovo Evento in Agenda'}
               </h2>
               <p className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">
                 {event?.calendarName
@@ -296,18 +376,39 @@ export const EventModal: React.FC<EventModalProps> = ({
           {/* Titolo */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-              Titolo dell'evento *
+              Titolo dell&apos;evento *
             </label>
             <input
               type="text"
               required
               autoFocus
+              disabled={isReadOnly}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="es. Visita medica, Riunione progetto, Cena in famiglia..."
-              className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400 text-base sm:text-lg font-bold transition"
+              className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400 text-base sm:text-lg font-bold transition disabled:opacity-75"
             />
           </div>
+
+          {/* Calendario di destinazione (disponibile in creazione, modifica e duplicazione) */}
+          {!isReadOnly && writableCalendars.length > 0 && (
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                Calendario di destinazione
+              </label>
+              <select
+                value={targetCalendarId}
+                onChange={(e) => setTargetCalendarId(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+              >
+                {writableCalendars.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.primary ? `${c.summary} (Principale)` : c.summary}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Categorie (Multi-selezione) */}
           <CategoryPicker values={categories} onChange={setCategories} />
@@ -649,6 +750,17 @@ export const EventModal: React.FC<EventModalProps> = ({
           )}
 
           <div className="flex items-center space-x-2">
+            {Boolean(event?.id) && !isDuplicateMode && (
+              <button
+                type="button"
+                onClick={handleSwitchToDuplicate}
+                className="flex items-center space-x-1.5 px-3 sm:px-3.5 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-xl transition cursor-pointer"
+                title="Crea una copia modificabile di questo evento"
+              >
+                <Copy className="w-4 h-4" />
+                <span>Duplica</span>
+              </button>
+            )}
             {title.trim() && (
               <button
                 type="button"
@@ -678,7 +790,13 @@ export const EventModal: React.FC<EventModalProps> = ({
                 ) : (
                   <Check className="w-4 h-4" />
                 )}
-                <span>{isEditing ? 'Salva Modifiche' : 'Crea Evento'}</span>
+                <span>
+                  {isDuplicateMode
+                    ? 'Crea Copia'
+                    : isEditing
+                      ? 'Salva Modifiche'
+                      : 'Crea Evento'}
+                </span>
               </button>
             )}
           </div>

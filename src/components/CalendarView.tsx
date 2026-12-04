@@ -21,6 +21,7 @@ import {
   X,
   MoreVertical,
   Pencil,
+  Copy,
 } from 'lucide-react'
 import type { AppCalendarEvent } from '../types/event.ts'
 import { categoryService, type AppCategoryItem, normalizeCategories } from '../services/categoryService.ts'
@@ -639,6 +640,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               type="button"
                               onClick={() => {
                                 setOpenMenuId(null)
+                                onOpenEventModal({
+                                  ...evt,
+                                  id: '',
+                                  googleEventId: undefined,
+                                  readOnly: false,
+                                  calendarId: evt.readOnly ? undefined : evt.calendarId,
+                                })
+                              }}
+                              className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
+                            >
+                              <Copy className="w-3.5 h-3.5 text-sky-600" />
+                              <span>Duplica con modifica</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null)
                                 setShareTarget({ event: evt })
                               }}
                               className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
@@ -1173,6 +1191,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           >
                             <Pencil className="w-3.5 h-3.5 text-indigo-500" />
                             <span>Apri / Modifica</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null)
+                              onOpenEventModal({
+                                ...evt,
+                                id: '',
+                                googleEventId: undefined,
+                                readOnly: false,
+                                calendarId: evt.readOnly ? undefined : evt.calendarId,
+                              })
+                            }}
+                            className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5 text-sky-600" />
+                            <span>Duplica con modifica</span>
                           </button>
                           <button
                             type="button"

@@ -7,6 +7,15 @@
 
 ---
 
+## [v1.2.0] — 4 Dicembre 2026
+### Scelta & Spostamento Calendario, Duplica Evento, Allineamento Categorie & Scheda Gestione
+- **Calendario di Destinazione & Spostamento:** selezione del calendario scrivibile in creazione, modifica (con spostamento automatico su Google Calendar) e duplicazione.
+- **Duplica con Modifica:** pulsante **Duplica** nel modale evento (anche su eventi condivisi in sola lettura) e voce nel menù `⋮`.
+- **Allineamento Categorie dai Calendari:** importazione automatica delle categorie utilizzate nei vari calendari e azzeramento delle categorie inutilizzate.
+- **Scheda Gestione:** nuova scheda dedicata nel modale Info/Versioni per gestione categorie, conteggio utilizzi e future funzioni amministrative.
+
+---
+
 ## [v1.1.2] — 4 Dicembre 2026
 ### Cache-Busting Icone Manifest PWA per Installazione Mobile
 - **Aggiornamento Immediato Icona:** aggiunto `?v=1.1.2` agli URL delle icone dentro `manifest.webmanifest` (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`) e aggiornato `theme-color` in `index.html`.

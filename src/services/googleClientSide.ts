@@ -1291,6 +1291,25 @@ class GoogleClientSide {
     return updatedEvent
   }
 
+  public async moveCalendarEvent(
+    id: string,
+    sourceCalendarId: string,
+    destinationCalendarId: string
+  ): Promise<boolean> {
+    if (!sourceCalendarId || !destinationCalendarId || sourceCalendarId === destinationCalendarId) {
+      return true
+    }
+    const res = await this.fetchWithAuth(
+      `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+        sourceCalendarId
+      )}/events/${encodeURIComponent(id)}/move?destination=${encodeURIComponent(
+        destinationCalendarId
+      )}`,
+      { method: 'POST' }
+    )
+    return res.ok
+  }
+
   public async deleteCalendarEvent(id: string): Promise<boolean> {
     this.removeRecentEvent(id)
     const allLocal = await localDB.getAllEvents()

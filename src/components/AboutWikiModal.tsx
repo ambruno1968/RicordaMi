@@ -17,26 +17,42 @@ import {
   Copy,
   Check,
   ZoomIn,
+  SlidersHorizontal,
+  RefreshCw,
+  Trash2,
 } from 'lucide-react'
 import appLogo from '../assets/logo-icon.png'
 import { APP_VERSION, APP_CREDITS, APP_STORYLOG } from '../config/version.ts'
+import { categoryService, COLOR_PALETTE, type AppCategoryItem } from '../services/categoryService.ts'
 
-export type AboutTabType = 'wiki' | 'storylog' | 'credits'
+export type AboutTabType = 'wiki' | 'storylog' | 'gestione' | 'credits'
 
 interface AboutWikiModalProps {
   isOpen: boolean
   onClose: () => void
   initialTab?: AboutTabType
+  categoryUsageCounts?: Record<string, number>
+  onAlignCategories?: () => { added: AppCategoryItem[]; removed: AppCategoryItem[] }
+  onOpenCategoryManager?: () => void
 }
 
 export const AboutWikiModal: React.FC<AboutWikiModalProps> = ({
   isOpen,
   onClose,
   initialTab = 'wiki',
+  categoryUsageCounts = {},
+  onAlignCategories,
+  onOpenCategoryManager,
 }) => {
   const [activeTab, setActiveTab] = useState<AboutTabType>(initialTab)
   const [copiedUrl, setCopiedUrl] = useState(false)
   const [zoomQr, setZoomQr] = useState(false)
+  const [managedCats, setManagedCats] = useState<AppCategoryItem[]>(categoryService.getCategories())
+  const [alignFeedback, setAlignFeedback] = useState<string | null>(null)
+
+  useEffect(() => {
+    return categoryService.subscribe(setManagedCats)
+  }, [])
 
   const pwaPublicUrl = 'https://ambruno1968.github.io/RicordaMi/'
 
@@ -111,6 +127,18 @@ export const AboutWikiModal: React.FC<AboutWikiModalProps> = ({
             >
               <History className="w-4 h-4" />
               <span>Novità &amp; Versioni</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('gestione')}
+              className={`flex items-center space-x-2 px-4 py-2 rounded-2xl text-sm font-bold transition cursor-pointer ${
+                activeTab === 'gestione'
+                  ? 'bg-[#d6e7fd] dark:bg-sky-800 text-sky-950 dark:text-white border border-sky-300 dark:border-sky-600 font-extrabold shadow-2xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>Gestione</span>
             </button>
 
             <button
@@ -245,7 +273,115 @@ export const AboutWikiModal: React.FC<AboutWikiModalProps> = ({
           </div>
         )}
 
-        {/* Tab 3: Crediti & QR */}
+        {/* Tab 3: Gestione Categorie & Strumenti */}
+        {activeTab === 'gestione' && (
+          <div className="p-5 sm:p-6 overflow-y-auto space-y-4 flex-1 text-slate-800 dark:text-slate-200">
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-3 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center space-x-2">
+                    <Tag className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                    <span>Gestione Categorie ({managedCats.length})</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Importa automaticamente le categorie presenti nei calendari ed elimina quelle inutilizzate.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {onAlignCategories && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = onAlignCategories()
+                        setAlignFeedback(
+                          `Verifica completata: ${res.added.length} importate, ${res.removed.length} inutilizzate azzerate.`
+                        )
+                        setTimeout(() => setAlignFeedback(null), 5000)
+                      }}
+                      className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Verifica &amp; Azzera Inutilizzate</span>
+                    </button>
+                  )}
+
+                  {onOpenCategoryManager && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose()
+                        onOpenCategoryManager()
+                      }}
+                      className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-white text-xs font-bold transition cursor-pointer"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      <span>Modifica / Aggiungi</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {alignFeedback && (
+                <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-200">
+                  {alignFeedback}
+                </div>
+              )}
+
+              {managedCats.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4 text-center">
+                  Nessuna categoria attiva. Usa &ldquo;Verifica &amp; Azzera Inutilizzate&rdquo; o &ldquo;Modifica / Aggiungi&rdquo;.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+                  {managedCats.map((cat) => {
+                    const conf = COLOR_PALETTE[cat.color] || COLOR_PALETTE.teal
+                    const usage =
+                      (categoryUsageCounts[cat.id.toLowerCase()] || 0) +
+                      (cat.label.toLowerCase() !== cat.id.toLowerCase()
+                        ? categoryUsageCounts[cat.label.toLowerCase()] || 0
+                        : 0)
+                    return (
+                      <div
+                        key={cat.id}
+                        className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                      >
+                        <div className="flex items-center space-x-2 min-w-0">
+                          <span className={`w-3 h-3 rounded-full shrink-0 ${conf.dot}`} />
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                            {cat.label}
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+                            ({usage} {usage === 1 ? 'uso' : 'usi'})
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => categoryService.deleteCategory(cat.id)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
+                          title="Elimina categoria"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 space-y-1">
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Altre gestioni future
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Spazio dedicato ai futuri strumenti di amministrazione, backup e manutenzione avanzata di RicordaMi.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 4: Crediti & QR */}
         {activeTab === 'credits' && (
           <div className="p-5 sm:p-6 overflow-y-auto space-y-4 flex-1 text-slate-700 dark:text-slate-300 text-sm">
             {/* Box QR Code nei crediti */}

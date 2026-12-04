@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.1.2'
+export const APP_VERSION = 'v1.2.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.1.2',
+  version: '1.2.0',
   releaseDate: '4 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,18 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.2.0',
+    date: '04/12/2026',
+    title: 'Scelta & Spostamento Calendario, Duplica Evento, Allineamento Categorie & Scheda Gestione',
+    type: 'minor',
+    changes: [
+      'Scelta del calendario di destinazione in creazione, modifica (con spostamento automatico su Google Calendar) e duplicazione eventi.',
+      'Nuova funzione Duplica con modifica sia nel modale evento (anche per calendari condivisi in sola lettura) sia nel menù a tre puntini (⋮).',
+      'Allineamento automatico delle categorie realmente usate nei calendari e azzeramento di quelle inutilizzate.',
+      'Nuova scheda "Gestione" in Novità & Versioni per gestione categorie, verifica utilizzi e strumenti futuri.',
+    ],
+  },
   {
     version: '1.1.2',
     date: '04/12/2026',
