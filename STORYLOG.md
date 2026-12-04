@@ -7,6 +7,14 @@
 
 ---
 
+## [v1.2.1] — 4 Dicembre 2026
+### Fix Sincronizzazione Multi-Dispositivo Task, Note, Diario & Auto-Refresh
+- **Sincronizzazione Eliminazioni Task:** risolto il bug per cui un task eliminato da telefono ricompariva su PC; Drive è ora fonte di verità per tutti i dispositivi.
+- **Note & Diario:** attesa effettiva del salvataggio su Drive, lettura filtrata nella sottocartella dedicata e cache `no-store`.
+- **Auto-Refresh:** risincronizzazione automatica al ritorno sulla scheda/finestra dell'app.
+
+---
+
 ## [v1.2.0] — 4 Dicembre 2026
 ### Scelta & Spostamento Calendario, Duplica Evento, Allineamento Categorie & Scheda Gestione
 - **Calendario di Destinazione & Spostamento:** selezione del calendario scrivibile in creazione, modifica (con spostamento automatico su Google Calendar) e duplicazione.

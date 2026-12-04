@@ -2100,71 +2100,73 @@ class GoogleClientSide {
     return ''
   }
 
-  public async getDriveTasks(): Promise<AppTaskItem[]> {
+  public async getDriveTasks(): Promise<AppTaskItem[] | null> {
     try {
       const folderId = await this.resolveTaskArchiveFolderId()
-
-      const indexQuery = `name = '_tasks_index.json' and trashed = false`
+      const parentClause = folderId ? `'${folderId}' in parents and ` : ''
+      const indexQuery = `${parentClause}name = '_tasks_index.json' and trashed = false`
       const indexRes = await this.fetchWithAuth(
-        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(indexQuery)}&orderBy=modifiedTime%20desc&fields=files(id,name)&pageSize=1`
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(indexQuery)}&orderBy=modifiedTime%20desc&fields=files(id,name)&pageSize=5`,
+        { cache: 'no-store' }
       )
 
-      if (indexRes.ok) {
-        const indexData = await indexRes.json()
-        const indexFile = indexData.files?.[0]
-        if (indexFile?.id) {
-          const contentRes = await this.fetchWithAuth(
-            `https://www.googleapis.com/drive/v3/files/${indexFile.id}?alt=media`
-          )
-          if (contentRes.ok) {
-            const tasks = await contentRes.json()
-            if (Array.isArray(tasks)) {
-              return tasks
-            }
-          }
+      if (!indexRes.ok) return null
+
+      const indexData = await indexRes.json()
+      const indexFile = indexData.files?.[0]
+      if (indexFile?.id) {
+        const contentRes = await this.fetchWithAuth(
+          `https://www.googleapis.com/drive/v3/files/${indexFile.id}?alt=media`,
+          { cache: 'no-store' }
+        )
+        if (!contentRes.ok) return null
+        const tasks = await contentRes.json()
+        if (Array.isArray(tasks)) {
+          return tasks
         }
       }
 
       if (folderId) {
         const filesQuery = `'${folderId}' in parents and trashed = false and mimeType = 'application/json' and name != '_tasks_index.json'`
         const filesRes = await this.fetchWithAuth(
-          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(filesQuery)}&fields=files(id,name)&pageSize=100`
+          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(filesQuery)}&fields=files(id,name)&pageSize=100`,
+          { cache: 'no-store' }
         )
 
-        if (filesRes.ok) {
-          const filesData = await filesRes.json()
-          const files: any[] = filesData.files || []
-          const loadedTasks: AppTaskItem[] = []
+        if (!filesRes.ok) return null
 
-          for (const f of files) {
-            try {
-              const taskRes = await this.fetchWithAuth(
-                `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`
-              )
-              if (taskRes.ok) {
-                const t = await taskRes.json()
-                if (t && t.id && t.title) {
-                  loadedTasks.push(t)
-                }
-              }
-            } catch {}
-          }
+        const filesData = await filesRes.json()
+        const files: any[] = filesData.files || []
+        const loadedTasks: AppTaskItem[] = []
 
-          if (loadedTasks.length > 0) {
-            loadedTasks.sort(
-              (a, b) =>
-                new Date(b.updatedAt || b.createdAt).getTime() -
-                new Date(a.updatedAt || a.createdAt).getTime()
+        for (const f of files) {
+          try {
+            const taskRes = await this.fetchWithAuth(
+              `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`,
+              { cache: 'no-store' }
             )
-            return loadedTasks
-          }
+            if (taskRes.ok) {
+              const t = await taskRes.json()
+              if (t && t.id && t.title) {
+                loadedTasks.push(t)
+              }
+            }
+          } catch {}
         }
+
+        loadedTasks.sort(
+          (a, b) =>
+            new Date(b.updatedAt || b.createdAt).getTime() -
+            new Date(a.updatedAt || a.createdAt).getTime()
+        )
+        return loadedTasks
       }
+
+      return []
     } catch (e) {
       console.warn('[Google Drive Task Archive] Errore lettura task da Drive:', e)
+      return null
     }
-
-    return []
   }
 
   public async saveDriveTasks(tasks: AppTaskItem[]): Promise<void> {
@@ -2411,7 +2413,9 @@ class GoogleClientSide {
 
   public async getDriveNotes(): Promise<AppNoteItem[] | null> {
     try {
-      const query = `name = '_notes.json' and trashed = false`
+      const folderId = await this.resolveNotesArchiveFolderId()
+      const parentClause = folderId ? `'${folderId}' in parents and ` : ''
+      const query = `${parentClause}name = '_notes.json' and trashed = false`
       const res = await this.fetchWithAuth(
         `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
           query
@@ -2451,7 +2455,9 @@ class GoogleClientSide {
 
   public async getDriveDiary(): Promise<AppDiaryEntry[] | null> {
     try {
-      const query = `name = '_diary.json' and trashed = false`
+      const folderId = await this.resolveDiaryArchiveFolderId()
+      const parentClause = folderId ? `'${folderId}' in parents and ` : ''
+      const query = `${parentClause}name = '_diary.json' and trashed = false`
       const res = await this.fetchWithAuth(
         `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
           query

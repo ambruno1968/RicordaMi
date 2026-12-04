@@ -77,8 +77,34 @@ export async function clearAppCaches(): Promise<void> {
   googleClientSide.clearCachedIds()
 }
 
-// Gestione eliminazioni definitive (Tombstones) per prevenire la ricomparsa dei task eliminati
+// Gestione eliminazioni definitive (Tombstones) e task creati offline in attesa di sync
 const DELETED_TASKS_KEY = 'ricordami_deleted_tasks'
+const PENDING_TASKS_KEY = 'ricordami_pending_tasks'
+
+function getPendingTaskIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(PENDING_TASKS_KEY)
+    return raw ? new Set(JSON.parse(raw)) : new Set()
+  } catch {
+    return new Set()
+  }
+}
+
+function markTaskAsPendingSync(taskId: string) {
+  try {
+    const set = getPendingTaskIds()
+    set.add(taskId)
+    localStorage.setItem(PENDING_TASKS_KEY, JSON.stringify(Array.from(set).slice(-300)))
+  } catch {}
+}
+
+function unmarkTaskAsPendingSync(taskId: string) {
+  try {
+    const set = getPendingTaskIds()
+    set.delete(taskId)
+    localStorage.setItem(PENDING_TASKS_KEY, JSON.stringify(Array.from(set)))
+  } catch {}
+}
 
 function getDeletedTaskIds(): Set<string> {
   try {
@@ -432,20 +458,45 @@ export const api = {
       await localDB.saveTasks(localTasks)
     }
 
-    // 1. Direct Client-Side Google Drive Task Archive
+    // 1. Direct Client-Side Google Drive Task Archive (fonte di verità multi-dispositivo)
     if (googleClientSide.isConnected()) {
       try {
         const rawDriveTasks = await googleClientSide.getDriveTasks()
         if (Array.isArray(rawDriveTasks)) {
-          // Filtra via tassativamente qualsiasi task eliminato
-          const driveTasks = rawDriveTasks.filter((t) => !deletedIds.has(t.id))
+          // Completa eventuali eliminazioni offline rimaste in sospeso
+          let driveTasks = rawDriveTasks.filter((t) => !deletedIds.has(t.id))
+          if (deletedIds.size > 0 && rawDriveTasks.some((t) => deletedIds.has(t.id))) {
+            await googleClientSide.saveDriveTasks(driveTasks).catch(() => {})
+          }
+          for (const delId of Array.from(deletedIds)) {
+            if (!rawDriveTasks.some((t) => t.id === delId)) {
+              unmarkTaskAsDeleted(delId)
+            }
+          }
+
+          // Unisci SOLO eventuali task creati/modificati offline su questo dispositivo non ancora finiti su Drive
+          const pendingIds = getPendingTaskIds()
           const driveMap = new Map(driveTasks.map((t) => [t.id, t]))
           const merged: AppTaskItem[] = [...driveTasks]
+          const unsyncedToPush: AppTaskItem[] = []
 
-          // Unisci solo task locali NON eliminati che non sono ancora finiti su Drive
           for (const lt of localTasks) {
-            if (!driveMap.has(lt.id) && !deletedIds.has(lt.id)) {
-              merged.push(lt)
+            if (pendingIds.has(lt.id) && !deletedIds.has(lt.id)) {
+              if (!driveMap.has(lt.id)) {
+                merged.push(lt)
+                unsyncedToPush.push(lt)
+              } else {
+                unmarkTaskAsPendingSync(lt.id)
+              }
+            }
+          }
+
+          if (unsyncedToPush.length > 0) {
+            for (const pt of unsyncedToPush) {
+              try {
+                await googleClientSide.saveDriveTask(pt, merged)
+                unmarkTaskAsPendingSync(pt.id)
+              } catch {}
             }
           }
 
@@ -490,12 +541,14 @@ export const api = {
     }
 
     unmarkTaskAsDeleted(finalTask.id)
+    markTaskAsPendingSync(finalTask.id)
     await localDB.saveTask(finalTask)
     const allTasks = await localDB.getAllTasks()
 
     if (googleClientSide.isConnected()) {
       try {
         await googleClientSide.saveDriveTask(finalTask, allTasks)
+        unmarkTaskAsPendingSync(finalTask.id)
       } catch (err) {
         console.warn('[Archivio Drive] Errore salvataggio remoto:', err)
       }
@@ -517,12 +570,14 @@ export const api = {
     const finalTask = { ...task, updatedAt: new Date().toISOString() }
 
     unmarkTaskAsDeleted(finalTask.id)
+    markTaskAsPendingSync(finalTask.id)
     await localDB.saveTask(finalTask)
     const allTasks = await localDB.getAllTasks()
 
     if (googleClientSide.isConnected()) {
       try {
         await googleClientSide.saveDriveTask(finalTask, allTasks)
+        unmarkTaskAsPendingSync(finalTask.id)
       } catch (err) {
         console.warn('[Archivio Drive] Errore salvataggio remoto:', err)
       }
@@ -541,6 +596,7 @@ export const api = {
   },
 
   async deleteTask(taskId: string): Promise<boolean> {
+    unmarkTaskAsPendingSync(taskId)
     markTaskAsDeleted(taskId)
 
     // Recupera il task per eliminare fisicamente gli eventuali allegati collegati
@@ -564,7 +620,10 @@ export const api = {
 
     if (googleClientSide.isConnected()) {
       try {
-        await googleClientSide.deleteDriveTask(taskId, remainingTasks)
+        const ok = await googleClientSide.deleteDriveTask(taskId, remainingTasks)
+        if (ok) {
+          unmarkTaskAsDeleted(taskId)
+        }
       } catch (err) {
         console.warn('[Archivio Drive] Errore eliminazione remota:', err)
       }
@@ -903,8 +962,10 @@ export const api = {
   async saveNote(note: AppNoteItem): Promise<AppNoteItem> {
     await localDB.saveNote(note)
     if (googleClientSide.isConnected()) {
-      const all = await localDB.getAllNotes()
-      googleClientSide.saveDriveNotes(all).catch(() => {})
+      try {
+        const all = await localDB.getAllNotes()
+        await googleClientSide.saveDriveNotes(all)
+      } catch {}
     }
     return note
   },
@@ -912,8 +973,10 @@ export const api = {
   async deleteNote(id: string): Promise<boolean> {
     await localDB.deleteNote(id)
     if (googleClientSide.isConnected()) {
-      const all = await localDB.getAllNotes()
-      googleClientSide.saveDriveNotes(all).catch(() => {})
+      try {
+        const all = await localDB.getAllNotes()
+        await googleClientSide.saveDriveNotes(all)
+      } catch {}
     }
     return true
   },
@@ -938,8 +1001,10 @@ export const api = {
   async saveDiaryEntry(entry: AppDiaryEntry): Promise<AppDiaryEntry> {
     await localDB.saveDiaryEntry(entry)
     if (googleClientSide.isConnected()) {
-      const all = await localDB.getAllDiaryEntries()
-      googleClientSide.saveDriveDiary(all).catch(() => {})
+      try {
+        const all = await localDB.getAllDiaryEntries()
+        await googleClientSide.saveDriveDiary(all)
+      } catch {}
     }
     return entry
   },
@@ -947,8 +1012,10 @@ export const api = {
   async deleteDiaryEntry(id: string): Promise<boolean> {
     await localDB.deleteDiaryEntry(id)
     if (googleClientSide.isConnected()) {
-      const all = await localDB.getAllDiaryEntries()
-      googleClientSide.saveDriveDiary(all).catch(() => {})
+      try {
+        const all = await localDB.getAllDiaryEntries()
+        await googleClientSide.saveDriveDiary(all)
+      } catch {}
     }
     return true
   },

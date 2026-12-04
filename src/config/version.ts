@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.2.0'
+export const APP_VERSION = 'v1.2.1'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.2.0',
+  version: '1.2.1',
   releaseDate: '4 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.2.1',
+    date: '04/12/2026',
+    title: 'Fix Sincronizzazione Multi-Dispositivo Task, Note, Diario & Auto-Refresh',
+    type: 'patch',
+    changes: [
+      'Risolto il problema dei task eliminati da un dispositivo che ricomparivano sull\'altro: Google Drive è ora fonte di verità con coda separata per le sole modifiche offline.',
+      'Rafforzata la sincronizzazione di Note e Diario con attesa salvataggio su Drive, filtro per cartella dedicata e bypass della cache HTTP (no-store).',
+      'Aggiunto aggiornamento automatico al ritorno in primo piano della finestra/scheda.',
+    ],
+  },
   {
     version: '1.2.0',
     date: '04/12/2026',
