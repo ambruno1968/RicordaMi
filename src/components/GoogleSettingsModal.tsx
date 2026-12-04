@@ -479,13 +479,13 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
-                      {userCalendars.map((c, idx) => {
+                      {userCalendars.map((c) => {
                         const checked = visibleCalIds.includes(c.id)
                         const isReadOnly = googleClientSide.isCalendarReadOnly(c.accessRole)
                         const activeColor =
                           calColors[c.id] ||
                           (c.primary ? calColors['primary'] : undefined) ||
-                          googleClientSide.getStandardColorForIndex(idx)
+                          googleClientSide.getDefaultColorForCalendar(c.id, userCalendars)
                         const isPickerOpen = openColorPickerCalId === c.id
                         return (
                           <div

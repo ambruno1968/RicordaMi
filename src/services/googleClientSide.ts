@@ -100,6 +100,7 @@ class GoogleClientSide {
   private cachedVoiceFolderId: string | null = null
   private cachedNotesFolderId: string | null = null
   private cachedDiaryFolderId: string | null = null
+  private cachedUserCalendars: GoogleCalendarOption[] = []
   private refreshTimer: any = null
   private refreshPromise: Promise<string | null> | null = null
   private reorganizePromise: Promise<void> | null = null
@@ -261,8 +262,21 @@ class GoogleClientSide {
   public async setCalendarColorOverride(calendarId: string, hexColor: string): Promise<void> {
     try {
       const map = this.getCalendarColorOverrides()
+      const primaryCal = this.cachedUserCalendars.find((c) => c.primary)
+      const primaryEmail = this.getUserInfo()?.email
+      const isPrimary =
+        calendarId === 'primary' ||
+        (primaryCal && calendarId === primaryCal.id) ||
+        (primaryEmail && calendarId === primaryEmail)
+
       if (hexColor && hexColor.trim()) {
-        map[calendarId] = hexColor.trim()
+        const cleanHex = hexColor.trim()
+        map[calendarId] = cleanHex
+        if (isPrimary) {
+          map['primary'] = cleanHex
+          if (primaryCal?.id) map[primaryCal.id] = cleanHex
+          if (primaryEmail) map[primaryEmail] = cleanHex
+        }
       } else {
         delete map[calendarId]
       }
@@ -306,19 +320,41 @@ class GoogleClientSide {
     return map
   }
 
-  public getEffectiveCalendarColor(calendarId?: string, googleBackgroundColor?: string): string {
+  public getDefaultColorForCalendar(
+    calendarId?: string,
+    calendars: GoogleCalendarOption[] = this.cachedUserCalendars
+  ): string {
+    if (!calendarId || calendars.length === 0) {
+      return CALENDAR_PRESET_COLORS[0].hex
+    }
+    const sorted = [...calendars].sort((a, b) => {
+      if (a.primary && !b.primary) return -1
+      if (!a.primary && b.primary) return 1
+      return a.summary.localeCompare(b.summary)
+    })
+    const idx = sorted.findIndex(
+      (c) => c.id === calendarId || (calendarId === 'primary' && c.primary)
+    )
+    return this.getStandardColorForIndex(idx >= 0 ? idx : 0)
+  }
+
+  public getEffectiveCalendarColor(calendarId?: string, fallbackColor?: string): string {
     const overrides = this.getCalendarColorOverrides()
     if (calendarId && overrides[calendarId]) {
       return overrides[calendarId]
     }
-    const primaryUserEmail = this.getUserInfo()?.email
+    const primaryCal = this.cachedUserCalendars.find((c) => c.primary)
+    const primaryUserEmail = primaryCal?.id || this.getUserInfo()?.email
     if (calendarId === 'primary' && primaryUserEmail && overrides[primaryUserEmail]) {
       return overrides[primaryUserEmail]
     }
     if (calendarId && primaryUserEmail && calendarId === primaryUserEmail && overrides['primary']) {
       return overrides['primary']
     }
-    return googleBackgroundColor || CALENDAR_PRESET_COLORS[0].hex
+    if (this.cachedUserCalendars.length > 0 && calendarId) {
+      return this.getDefaultColorForCalendar(calendarId, this.cachedUserCalendars)
+    }
+    return fallbackColor || CALENDAR_PRESET_COLORS[0].hex
   }
 
   private async restoreSessionFromIndexedDB() {
@@ -931,7 +967,7 @@ class GoogleClientSide {
       if (!res.ok) return []
       const data = await res.json()
       const items: any[] = data.items || []
-      return items
+      const mapped = items
         .filter((c) => c?.id && !c.id.includes('#holiday@') && !c.id.includes('#contacts@'))
         .map((c) => ({
           id: c.id,
@@ -940,6 +976,8 @@ class GoogleClientSide {
           accessRole: c.accessRole,
           backgroundColor: c.backgroundColor,
         }))
+      this.cachedUserCalendars = mapped
+      return mapped
     } catch {
       return []
     }
@@ -1119,8 +1157,7 @@ class GoogleClientSide {
         const calMeta = calMetaMap.get(item.__calendarId)
         const isCalReadOnly = calMeta ? this.isCalendarReadOnly(calMeta.accessRole) : false
         const effectiveColor = this.getEffectiveCalendarColor(
-          calMeta?.id || item.__calendarId,
-          calMeta?.backgroundColor
+          calMeta?.id || item.__calendarId
         )
 
         return {
@@ -2651,8 +2688,12 @@ class GoogleClientSide {
       const local = this.getLocalSettingsSnapshot()
 
       if (!file?.id) {
-        // Primo avvio su Drive: carica comunque le preferenze locali già presenti (es. calendari e colori già configurati)
-        await this.pushSettingsToDrive()
+        const cals = await this.listUserCalendars()
+        if (Object.keys(local.calendarColors || {}).length === 0 && cals.length > 0) {
+          await this.resetStandardCalendarColors(cals)
+        } else {
+          await this.pushSettingsToDrive()
+        }
         return
       }
 
@@ -2664,9 +2705,11 @@ class GoogleClientSide {
       const cloud = await contentRes.json()
       const cloudSchema = Number(cloud?.schemaVersion || 1)
       const cloudUpdatedAt = Number(cloud?.updatedAt || 0)
+      const hasCloudColors =
+        cloud?.calendarColors && Object.keys(cloud.calendarColors).length > 0
 
-      // Se su Drive c'è ancora il vecchio schema v1, azzera e riparti dai colori standard v2
-      if (cloudSchema < 2) {
+      // Se su Drive c'è ancora il vecchio schema v1 o mancano i colori standard, assegna e salva v2
+      if (cloudSchema < 2 || !hasCloudColors) {
         const cals = await this.listUserCalendars()
         await this.resetStandardCalendarColors(cals)
         return

@@ -7,6 +7,13 @@
 
 ---
 
+## [v1.4.1] — 4 Dicembre 2026
+### Allineamento Esatto Colori tra Impostazioni, Calendario & Multi-Dispositivo
+- **Colori Identici Ovunque:** unificata la logica di fallback tra il pannello Impostazioni Google e le viste del Calendario, usando sempre la tavolozza standard condivisa.
+- **Popolamento Automatico `_settings.json`:** se su Drive mancano i colori v2, vengono assegnati e salvati esplicitamente per tutti i calendari (inclusa la corrispondenza tra `primary` e l'email principale).
+
+---
+
 ## [v1.4.0] — 4 Dicembre 2026
 ### Tavolozza Fissa Condivisa Colori Calendari & Sync v2 Azzerato
 - **Tavolozza Fissa Condivisa:** 10 colori vivaci identici su PC e smartphone al posto della ruota colori di sistema.

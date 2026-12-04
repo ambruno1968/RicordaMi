@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.4.0'
+export const APP_VERSION = 'v1.4.1'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.4.0',
+  version: '1.4.1',
   releaseDate: '4 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.4.1',
+    date: '04/12/2026',
+    title: 'Allineamento Esatto Colori tra Impostazioni, Calendario & Multi-Dispositivo',
+    type: 'patch',
+    changes: [
+      'Unificata la funzione di calcolo dei colori predefiniti tra Impostazioni Google e vista Calendario (eliminata la discrepanza con i colori Google originali).',
+      'Assegnazione automatica esplicita dei colori standard su _settings.json al primo avvio v2 e mappatura sincronizzata tra primary e email account.',
+    ],
+  },
   {
     version: '1.4.0',
     date: '04/12/2026',
