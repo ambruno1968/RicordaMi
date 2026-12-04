@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.1.1'
+export const APP_VERSION = 'v1.1.2'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.1.1',
+  version: '1.1.2',
   releaseDate: '4 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,15 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.1.2',
+    date: '04/12/2026',
+    title: 'Cache-Busting Icone Manifest PWA per Installazione Mobile',
+    type: 'patch',
+    changes: [
+      'Aggiunto parametro di versione (?v=1.1.2) alle icone nel manifest PWA (icon-192, icon-512, icon-maskable-512) e allineato theme-color in index.html per forzare il ricaricamento immediato dell\'icona su Android.',
+    ],
+  },
   {
     version: '1.1.1',
     date: '04/12/2026',

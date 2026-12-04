@@ -7,6 +7,12 @@
 
 ---
 
+## [v1.1.2] — 4 Dicembre 2026
+### Cache-Busting Icone Manifest PWA per Installazione Mobile
+- **Aggiornamento Immediato Icona:** aggiunto `?v=1.1.2` agli URL delle icone dentro `manifest.webmanifest` (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`) e aggiornato `theme-color` in `index.html`.
+
+---
+
 ## [v1.1.1] — 4 Dicembre 2026
 ### Icona PWA Adaptive/Maskable per Cellulare con Colori Vivaci
 - **Icona Mobile Idonea:** aggiunta variante `maskable` (`icon-maskable-512.png`) e centraggio entro la safe-zone al 66% per evitare tagli sui launcher circolari Android.
