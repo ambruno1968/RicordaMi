@@ -20,6 +20,7 @@ export default defineConfig({
         'apple-touch-icon.png',
         'icon-192.png',
         'icon-512.png',
+        'icon-maskable-512.png',
         'brand-logo.svg',
         'brand-logo.png',
         'qrcode.png',
@@ -35,8 +36,8 @@ export default defineConfig({
         name: 'RicordaMi - Agenda, Note & Allegati',
         short_name: 'RicordaMi',
         description: 'Gestione agenda, calendario, cose da fare, note e allegati collegati al proprio account Google',
-        theme_color: '#8fa8d6',
-        background_color: '#f8f6f2',
+        theme_color: '#4f46e5',
+        background_color: '#ffffff',
         display: 'standalone',
         orientation: 'portrait',
         categories: ['productivity', 'utilities'],
@@ -54,7 +55,7 @@ export default defineConfig({
             purpose: 'any',
           },
           {
-            src: 'icon-512.png',
+            src: 'icon-maskable-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
@@ -69,7 +70,7 @@ export default defineConfig({
       },
       workbox: {
         // Prefisso cache univoco per isolare e forzare aggiornamento PWA
-        cacheId: 'ricordami-pwa-v1.1.0',
+        cacheId: 'ricordami-pwa-v1.1.1',
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         runtimeCaching: [
           {

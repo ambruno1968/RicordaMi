@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.1.0'
+export const APP_VERSION = 'v1.1.1'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.1.0',
+  version: '1.1.1',
   releaseDate: '4 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.1.1',
+    date: '04/12/2026',
+    title: 'Icona PWA Adaptive/Maskable per Cellulare con Colori Vivaci',
+    type: 'patch',
+    changes: [
+      'Ridisegnata l\'icona dell\'app con safe-zone al 66% e variante dedicata maskable (icon-maskable-512.png) così non fuoriesce dal cerchio sui launcher mobile.',
+      'Colori dell\'icona e del tema PWA aggiornati a tonalità vivaci ad alto contrasto.',
+    ],
+  },
   {
     version: '1.1.0',
     date: '04/12/2026',

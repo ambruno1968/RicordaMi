@@ -7,6 +7,13 @@
 
 ---
 
+## [v1.1.1] — 4 Dicembre 2026
+### Icona PWA Adaptive/Maskable per Cellulare con Colori Vivaci
+- **Icona Mobile Idonea:** aggiunta variante `maskable` (`icon-maskable-512.png`) e centraggio entro la safe-zone al 66% per evitare tagli sui launcher circolari Android.
+- **Colori Vivaci:** icona ridisegnata con palette blu/indaco/viola vivace e dettagli ad alto contrasto.
+
+---
+
 ## [v1.1.0] — 4 Dicembre 2026
 ### Multi-Calendario con Colori Personalizzabili, Note Vocali Rapide & Tema Bianco/Nero Vivace
 - **Multi-Calendario Google & Colori:** visualizzazione simultanea di più calendari (anche condivisi in sola lettura), colori eventi allineati al calendario e selettore colore personalizzabile per ciascun calendario.

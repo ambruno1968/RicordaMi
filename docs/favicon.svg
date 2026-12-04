@@ -1,85 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="50%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
 
-  <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-    <defs>
-      <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#dcebfb"/>
-        <stop offset="50%" stop-color="#e5e4fb"/>
-        <stop offset="100%" stop-color="#d8f5ea"/>
-      </linearGradient>
+    <linearGradient id="cal-header" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1e40af"/>
+      <stop offset="100%" stop-color="#4338ca"/>
+    </linearGradient>
 
-      <linearGradient id="cal-header" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#7c98c6"/>
-        <stop offset="55%" stop-color="#8b95d6"/>
-        <stop offset="100%" stop-color="#74b4a3"/>
-      </linearGradient>
+    <linearGradient id="spiral-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
 
-      <linearGradient id="spiral-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stop-color="#ffffff"/>
-        <stop offset="60%" stop-color="#e2e8f0"/>
-        <stop offset="100%" stop-color="#94a3b8"/>
-      </linearGradient>
+    <filter id="cal-shadow" x="-20%" y="-20%" width="140%" height="140%" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0f172a" flood-opacity="0.32"/>
+    </filter>
+  </defs>
 
-      <filter id="cal-shadow" x="-15%" y="-12%" width="130%" height="130%" filterUnits="userSpaceOnUse">
-        <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#334155" flood-opacity="0.18"/>
-      </filter>
-    </defs>
+  <!-- Vivid Squircle Base -->
+  <rect width="512" height="512" rx="112" fill="url(#bg-grad)"/>
 
-    <!-- Pastel Squircle Base -->
-    <rect width="512" height="512" rx="116" fill="url(#bg-grad)"/>
-    <rect x="6" y="6" width="500" height="500" rx="110" fill="none" stroke="#ffffff" stroke-width="6" opacity="0.7"/>
-
+  <!-- Centered & scaled within 66% safe zone so nothing clips in circular launcher -->
+  <g transform="translate(256, 256) scale(0.66) translate(-256, -256)">
     <!-- Stacked back sheet -->
-    <rect x="76" y="88" width="360" height="356" rx="38" fill="#fef3c7" opacity="0.85" transform="rotate(-3 256 266)" filter="url(#cal-shadow)"/>
+    <rect x="76" y="88" width="360" height="356" rx="38" fill="#fbbf24" transform="rotate(-4 256 266)" filter="url(#cal-shadow)"/>
 
     <!-- Main Front Calendar Card -->
     <g filter="url(#cal-shadow)">
       <rect x="76" y="84" width="360" height="360" rx="38" fill="#ffffff"/>
 
       <!-- Calendar Top Bar -->
-      <path d="M 76 122 C 76 101 93 84 114 84 L 398 84 C 419 84 436 101 436 122 L 436 170 L 76 170 Z" fill="url(#cal-header)"/>
+      <path d="M 76 122 C 76 101 93 84 114 84 L 398 84 C 419 84 436 101 436 122 L 436 172 L 76 172 Z" fill="url(#cal-header)"/>
 
       <!-- Top Bar Title -->
-      <text x="256" y="139" font-family="system-ui, -apple-system, 'Plus Jakarta Sans', sans-serif" font-size="27" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="2.5">RICORDAMI</text>
+      <text x="256" y="140" font-family="system-ui, -apple-system, 'Plus Jakarta Sans', sans-serif" font-size="28" font-weight="900" fill="#ffffff" text-anchor="middle" letter-spacing="2.5">RICORDAMI</text>
 
       <!-- Calendar Spiral Rings -->
-      <rect x="136" y="62" width="22" height="46" rx="11" fill="url(#spiral-grad)"/>
-      <rect x="245" y="62" width="22" height="46" rx="11" fill="url(#spiral-grad)"/>
-      <rect x="354" y="62" width="22" height="46" rx="11" fill="url(#spiral-grad)"/>
+      <rect x="136" y="60" width="22" height="48" rx="11" fill="url(#spiral-grad)"/>
+      <rect x="245" y="60" width="22" height="48" rx="11" fill="url(#spiral-grad)"/>
+      <rect x="354" y="60" width="22" height="48" rx="11" fill="url(#spiral-grad)"/>
 
-      <!-- Center Checklist & Post-it Emblem -->
-      <!-- Row 1: Pastel Mint Check -->
-      <g transform="translate(110, 200)">
-        <rect x="0" y="0" width="180" height="44" rx="14" fill="#e6f7f0" stroke="#b7ebd5" stroke-width="2"/>
-        <circle cx="24" cy="22" r="11" fill="#68b698"/>
-        <path d="M 19 22 L 22.5 25.5 L 29.5 18.5" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-        <rect x="46" y="14" width="114" height="7" rx="3.5" fill="#475569" opacity="0.7"/>
-        <rect x="46" y="26" width="76" height="6" rx="3" fill="#94a3b8" opacity="0.7"/>
+      <!-- Row 1: Vivid Emerald Check -->
+      <g transform="translate(106, 198)">
+        <rect x="0" y="0" width="184" height="48" rx="12" fill="#10b981"/>
+        <circle cx="26" cy="24" r="12" fill="#ffffff"/>
+        <path d="M 20.5 24 L 24.5 28 L 32 20" stroke="#059669" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <rect x="48" y="15" width="114" height="8" rx="4" fill="#ffffff"/>
+        <rect x="48" y="29" width="78" height="6" rx="3" fill="#d1fae5"/>
       </g>
 
-      <!-- Row 2: Pastel Lavender Event -->
-      <g transform="translate(110, 258)">
-        <rect x="0" y="0" width="180" height="44" rx="14" fill="#eef0ff" stroke="#c7d2fe" stroke-width="2"/>
-        <circle cx="24" cy="22" r="11" fill="#818cf8"/>
-        <circle cx="24" cy="22" r="4" fill="#ffffff"/>
-        <rect x="46" y="14" width="102" height="7" rx="3.5" fill="#475569" opacity="0.7"/>
-        <rect x="46" y="26" width="88" height="6" rx="3" fill="#94a3b8" opacity="0.7"/>
+      <!-- Row 2: Vivid Sky Event -->
+      <g transform="translate(106, 260)">
+        <rect x="0" y="0" width="184" height="48" rx="12" fill="#0284c7"/>
+        <circle cx="26" cy="24" r="12" fill="#ffffff"/>
+        <circle cx="26" cy="24" r="5" fill="#0284c7"/>
+        <rect x="48" y="15" width="104" height="8" rx="4" fill="#ffffff"/>
+        <rect x="48" y="29" width="88" height="6" rx="3" fill="#bae6fd"/>
       </g>
 
-      <!-- Pastel Sticky Note on Right -->
-      <g transform="translate(306, 200) rotate(3)">
-        <rect x="0" y="0" width="98" height="102" rx="14" fill="#fef3c7" stroke="#fcd34d" stroke-width="2"/>
-        <circle cx="49" cy="14" r="5" fill="#f59e0b"/>
-        <line x1="16" y1="36" x2="82" y2="36" stroke="#92400e" stroke-width="4" stroke-linecap="round" opacity="0.45"/>
-        <line x1="16" y1="54" x2="76" y2="54" stroke="#92400e" stroke-width="4" stroke-linecap="round" opacity="0.45"/>
-        <line x1="16" y1="72" x2="62" y2="72" stroke="#92400e" stroke-width="4" stroke-linecap="round" opacity="0.45"/>
+      <!-- Vivid Amber Sticky Note on Right -->
+      <g transform="translate(306, 198) rotate(3)">
+        <rect x="0" y="0" width="100" height="110" rx="12" fill="#f59e0b"/>
+        <circle cx="50" cy="16" r="6" fill="#ffffff"/>
+        <line x1="18" y1="40" x2="82" y2="40" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+        <line x1="18" y1="58" x2="76" y2="58" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+        <line x1="18" y1="76" x2="62" y2="76" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
       </g>
 
-      <!-- Bottom Pastel Pill Banner -->
-      <g transform="translate(104, 372)">
-        <rect x="0" y="0" width="304" height="44" rx="22" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
-        <circle cx="26" cy="22" r="10" fill="#f4a2b8"/>
-        <text x="158" y="28" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" fill="#334155" text-anchor="middle" letter-spacing="1">AGENDA • NOTE • TASK</text>
+      <!-- Bottom Vivid Pill Banner -->
+      <g transform="translate(104, 370)">
+        <rect x="0" y="0" width="304" height="46" rx="12" fill="#0f172a"/>
+        <circle cx="26" cy="23" r="9" fill="#f43f5e"/>
+        <text x="162" y="29" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="1.2">AGENDA • NOTE • TASK</text>
       </g>
     </g>
-  </svg>
-  
+  </g>
+</svg>
