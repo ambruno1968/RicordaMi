@@ -19,10 +19,12 @@ import {
   Square,
   MessageCircle,
   X,
+  MoreVertical,
+  Pencil,
 } from 'lucide-react'
-import appLogo from '../assets/logo-icon.png'
 import type { AppCalendarEvent } from '../types/event.ts'
 import { categoryService, type AppCategoryItem, normalizeCategories } from '../services/categoryService.ts'
+import { googleClientSide } from '../services/googleClientSide.ts'
 import type { AppTaskItem } from '../types/task.ts'
 import { exportEventsToIcs } from '../utils/ics.ts'
 import { ShareEventModal } from './ShareEventModal.tsx'
@@ -76,9 +78,26 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [isAgendaSelectionMode, setIsAgendaSelectionMode] = useState(false)
   const [selectedAgendaIds, setSelectedAgendaIds] = useState<string[]>([])
 
+  // Menu a tre puntini aperto ('toolbar' | 'day-header' | eventId)
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+
   useEffect(() => {
     return categoryService.subscribe(setCategories)
   }, [])
+
+  useEffect(() => {
+    if (!openMenuId) return
+    const handleClose = () => setOpenMenuId(null)
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuId(null)
+    }
+    document.addEventListener('click', handleClose)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('click', handleClose)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [openMenuId])
 
   // Navigation in base alla vista attiva (Giorno, Settimana, Mese, Agenda)
   function handlePrev() {
@@ -117,6 +136,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     if (!isoOrDate) return ''
     if (isoOrDate.length <= 10) return isoOrDate
     return formatDateSafe(isoOrDate, 'yyyy-MM-dd') || isoOrDate.split('T')[0]
+  }
+
+  function getContrastTextColor(hexColor?: string): string {
+    if (!hexColor || !hexColor.startsWith('#')) return '#ffffff'
+    const clean = hexColor.slice(1)
+    const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean
+    if (full.length !== 6) return '#ffffff'
+    const r = parseInt(full.slice(0, 2), 16)
+    const g = parseInt(full.slice(2, 4), 16)
+    const b = parseInt(full.slice(4, 6), 16)
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b
+    return lum > 165 ? '#0f172a' : '#ffffff'
+  }
+
+  function getEventCalendarColor(evt: AppCalendarEvent): string | undefined {
+    if (!evt.calendarId && !evt.calendarColor) return undefined
+    return googleClientSide.getEffectiveCalendarColor(evt.calendarId, evt.calendarColor)
   }
 
   // Eventi per l'Agenda: solo da OGGI in poi (nasconde gli eventi passati)
@@ -189,199 +225,241 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const isCurrentDateToday = isToday(currentDate)
 
   return (
-    <div className="space-y-4 sm:space-y-6 max-w-6xl mx-auto pb-8 sm:pb-12">
-      {/* PASTEL TOP HERO BANNER COMPATTATO AD ALTA LEGGIBILITÀ */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#e2f0fd] via-[#ebe8fe] to-[#fde8ef] dark:from-slate-800 dark:via-indigo-950/50 dark:to-slate-800 p-3.5 sm:p-4 sm:px-5 text-slate-800 dark:text-white shadow-sm border border-indigo-200/80 dark:border-slate-700">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-4">
+    <div className="space-y-3.5 max-w-6xl mx-auto pb-8 sm:pb-12">
+      {/* TOP HERO BANNER VIVACE SU BASE BIANCA / NERA */}
+      <div className="relative rounded-xl bg-indigo-600 dark:bg-zinc-950 px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-xs border border-indigo-700 dark:border-indigo-500">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="space-y-0.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-white/85 dark:bg-slate-900/70 text-indigo-950 dark:text-indigo-200 text-[11px] font-extrabold tracking-wide uppercase flex items-center space-x-1 border border-indigo-200/80 dark:border-indigo-800">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span className="px-2 py-0.5 rounded-md bg-white/15 dark:bg-indigo-600 text-white text-[11px] font-bold tracking-wide uppercase flex items-center space-x-1 border border-white/25 dark:border-indigo-500">
+                <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
                 <span className="truncate">Agenda &amp; Calendario</span>
               </span>
-              <span className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-indigo-200 capitalize">
+              <span className="text-xs font-semibold text-indigo-100 dark:text-zinc-300 capitalize">
                 {format(new Date(), 'EEEE d MMMM', { locale: it })}
               </span>
             </div>
 
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight capitalize text-slate-900 dark:text-white truncate">
-              {mode === 'day'
-                ? format(currentDate, 'EEEE d MMMM yyyy', { locale: it })
-                : format(currentDate, 'MMMM yyyy', { locale: it })}
-            </h1>
-
-            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 font-medium max-w-lg">
-              {upcomingAgendaEvents.length} prossimi eventi • {tasks.filter((t) => !t.completed).length} attività da completare
-            </p>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight capitalize text-white truncate">
+                {mode === 'day'
+                  ? format(currentDate, 'EEEE d MMMM yyyy', { locale: it })
+                  : format(currentDate, 'MMMM yyyy', { locale: it })}
+              </h1>
+              <p className="text-xs text-indigo-100 dark:text-zinc-400 font-medium">
+                {upcomingAgendaEvents.length} prossimi eventi • {tasks.filter((t) => !t.completed).length} da completare
+              </p>
+            </div>
           </div>
 
-          {/* Quick Actions in Hero */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Primary Action + 3-dot Menu */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => onOpenEventModal(undefined, format(currentDate, 'yyyy-MM-dd'))}
-              className="flex items-center space-x-1.5 px-3.5 py-2 bg-[#d6e4ff] hover:bg-[#c3d8ff] dark:bg-indigo-600 dark:hover:bg-indigo-500 text-indigo-950 dark:text-white border border-indigo-300 dark:border-indigo-500 rounded-xl font-extrabold text-xs sm:text-sm shadow-xs transition cursor-pointer"
+              className="flex items-center space-x-1.5 px-3.5 py-2 bg-white hover:bg-indigo-50 text-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 dark:text-white rounded-lg font-extrabold text-xs sm:text-sm shadow-2xs transition cursor-pointer"
             >
-              <Plus className="w-4 h-4 text-indigo-800 dark:text-white shrink-0" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>Nuovo Evento</span>
             </button>
 
-            {events.length > 0 && (
+            <div className="relative" onClick={(e) => e.stopPropagation()}>
               <button
-                onClick={() => exportEventsToIcs(events)}
-                className="flex items-center space-x-1.5 px-3 py-2 bg-white/85 hover:bg-white dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white rounded-xl font-bold text-xs sm:text-sm border border-slate-200 dark:border-slate-600 transition cursor-pointer"
-                title="Esporta calendario in formato standard .ics"
+                type="button"
+                onClick={() => setOpenMenuId((prev) => (prev === 'hero' ? null : 'hero'))}
+                className="p-2 rounded-lg bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition cursor-pointer"
+                title="Altre opzioni calendario"
+                aria-label="Altre opzioni calendario"
               >
-                <Download className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">Esporta .ics</span>
+                <MoreVertical className="w-4 h-4" />
               </button>
-            )}
+
+              {openMenuId === 'hero' && (
+                <div className="absolute right-0 mt-1.5 w-52 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg py-1 z-40">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenuId(null)
+                      handleToday()
+                    }}
+                    className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
+                  >
+                    <SunMedium className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Vai a Oggi</span>
+                  </button>
+                  {events.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenuId(null)
+                        exportEventsToIcs(events)
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>Esporta calendario (.ics)</span>
+                    </button>
+                  )}
+                  {mode === 'agenda' && upcomingAgendaEvents.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenuId(null)
+                        setIsAgendaSelectionMode((prev) => !prev)
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
+                    >
+                      <CheckSquare className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{isAgendaSelectionMode ? 'Esci da selezione WS' : 'Seleziona per Calendario WS'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Calendar Controls Card */}
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-3 sm:p-5 rounded-2xl sm:rounded-3xl border border-white/80 dark:border-slate-800 shadow-xl shadow-indigo-950/5 space-y-3 sm:space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+      {/* Calendar Controls Bar (Lineare & Compatta) */}
+      <div className="bg-white dark:bg-zinc-950 p-2.5 sm:px-4 sm:py-3 rounded-xl border border-slate-200 dark:border-zinc-800 shadow-xs space-y-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           {/* Navigation Oggi / Prev / Next */}
-          <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
+          <div className="flex items-center space-x-1.5 min-w-0">
             <button
               onClick={handleToday}
-              className={`px-3.5 sm:px-4 py-2 rounded-2xl border text-xs sm:text-sm font-extrabold transition cursor-pointer flex items-center space-x-1.5 shrink-0 ${
+              className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer flex items-center space-x-1 shrink-0 ${
                 mode === 'day' && isCurrentDateToday
-                  ? 'bg-[#d6e4ff] text-indigo-950 border-indigo-300 dark:bg-indigo-700 dark:text-white dark:border-indigo-600 shadow-xs'
-                  : 'bg-[#f1f5f9] hover:bg-[#e2e8f0] dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+                  ? 'bg-indigo-50 text-indigo-900 border-indigo-300 dark:bg-indigo-900/60 dark:text-white dark:border-indigo-700'
+                  : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
               }`}
               title="Visualizza il programma di Oggi"
             >
-              <SunMedium className="w-4 h-4 shrink-0" />
+              <SunMedium className="w-3.5 h-3.5 shrink-0" />
               <span>Oggi</span>
             </button>
 
-            <div className="flex items-center space-x-0.5 sm:space-x-1 bg-slate-100/80 dark:bg-slate-800 p-0.5 sm:p-1 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700 shrink-0">
+            <div className="flex items-center bg-slate-50 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 divide-x divide-slate-200 dark:divide-slate-700">
               <button
                 onClick={handlePrev}
-                className="p-1 sm:p-1.5 rounded-lg sm:rounded-xl hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                className="p-1.5 hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-l-lg transition cursor-pointer"
                 title={mode === 'day' ? 'Giorno precedente' : mode === 'week' ? 'Settimana precedente' : 'Mese precedente'}
               >
-                <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+                <ChevronLeft className="w-4 h-4" />
               </button>
               <button
                 onClick={handleNext}
-                className="p-1 sm:p-1.5 rounded-lg sm:rounded-xl hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                className="p-1.5 hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-r-lg transition cursor-pointer"
                 title={mode === 'day' ? 'Giorno successivo' : mode === 'week' ? 'Settimana successiva' : 'Mese successivo'}
               >
-                <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+                <ChevronRight className="w-4 h-4" />
               </button>
             </div>
 
-            <span className="text-sm sm:text-xl font-extrabold text-slate-800 dark:text-white capitalize pl-1 truncate min-w-0">
+            <span className="text-sm sm:text-base font-extrabold text-slate-800 dark:text-white capitalize pl-1.5 truncate min-w-0">
               {mode === 'day'
                 ? format(currentDate, 'EEEE d MMMM yyyy', { locale: it })
                 : format(currentDate, 'MMMM yyyy', { locale: it })}
             </span>
           </div>
 
-          {/* View Mode Switcher (Giorno, Mese, Settimana, Agenda) */}
-          <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/90 p-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 w-full sm:w-auto">
-            <button
-              onClick={() => setMode('day')}
-              className={`flex items-center justify-center space-x-1.5 px-2 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer min-w-0 ${
-                mode === 'day'
-                  ? 'bg-[#dceaff] dark:bg-indigo-800 text-indigo-950 dark:text-white border border-indigo-200 dark:border-indigo-600 font-extrabold shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <SunMedium className="w-4 h-4 shrink-0" />
-              <span className="truncate">Giorno</span>
-            </button>
-            <button
-              onClick={() => setMode('month')}
-              className={`flex items-center justify-center space-x-1.5 px-2 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer min-w-0 ${
-                mode === 'month'
-                  ? 'bg-[#dceaff] dark:bg-indigo-800 text-indigo-950 dark:text-white border border-indigo-200 dark:border-indigo-600 font-extrabold shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <CalendarDays className="w-4 h-4 shrink-0" />
-              <span className="truncate">Mese</span>
-            </button>
-            <button
-              onClick={() => setMode('week')}
-              className={`flex items-center justify-center space-x-1.5 px-2 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer min-w-0 ${
-                mode === 'week'
-                  ? 'bg-[#dceaff] dark:bg-indigo-800 text-indigo-950 dark:text-white border border-indigo-200 dark:border-indigo-600 font-extrabold shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Columns3 className="w-4 h-4 shrink-0" />
-              <span className="truncate">Settimana</span>
-            </button>
-            <button
-              onClick={() => setMode('agenda')}
-              className={`flex items-center justify-center space-x-1.5 px-2 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer min-w-0 ${
-                mode === 'agenda'
-                  ? 'bg-[#dceaff] dark:bg-indigo-800 text-indigo-950 dark:text-white border border-indigo-200 dark:border-indigo-600 font-extrabold shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <List className="w-4 h-4 shrink-0" />
-              <span className="truncate">Agenda</span>
-            </button>
-          </div>
-        </div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            {/* View Mode Switcher (Giorno, Mese, Settimana, Agenda) */}
+            <div className="grid grid-cols-4 sm:flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-slate-200 dark:border-slate-700 w-full sm:w-auto">
+              <button
+                onClick={() => setMode('day')}
+                className={`flex items-center justify-center space-x-1 px-2.5 py-1.5 rounded-md text-xs font-bold transition cursor-pointer min-w-0 ${
+                  mode === 'day'
+                    ? 'bg-indigo-600 text-white shadow-2xs border border-indigo-600'
+                    : 'text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <SunMedium className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Giorno</span>
+              </button>
+              <button
+                onClick={() => setMode('month')}
+                className={`flex items-center justify-center space-x-1 px-2.5 py-1.5 rounded-md text-xs font-bold transition cursor-pointer min-w-0 ${
+                  mode === 'month'
+                    ? 'bg-indigo-600 text-white shadow-2xs border border-indigo-600'
+                    : 'text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Mese</span>
+              </button>
+              <button
+                onClick={() => setMode('week')}
+                className={`flex items-center justify-center space-x-1 px-2.5 py-1.5 rounded-md text-xs font-bold transition cursor-pointer min-w-0 ${
+                  mode === 'week'
+                    ? 'bg-indigo-600 text-white shadow-2xs border border-indigo-600'
+                    : 'text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Columns3 className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Settimana</span>
+              </button>
+              <button
+                onClick={() => setMode('agenda')}
+                className={`flex items-center justify-center space-x-1 px-2.5 py-1.5 rounded-md text-xs font-bold transition cursor-pointer min-w-0 ${
+                  mode === 'agenda'
+                    ? 'bg-indigo-600 text-white shadow-2xs border border-indigo-600'
+                    : 'text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <List className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Agenda</span>
+              </button>
+            </div>
 
-        {/* Category Filter Select */}
-        <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <span className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider shrink-0">
-            Categoria:
-          </span>
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="flex-1 sm:flex-none sm:min-w-[240px] px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-sky-400 cursor-pointer"
-          >
-            <option value="all">Tutte le categorie ({events.length})</option>
-            <option value="none">
-              Senza categoria ({events.filter((e) => normalizeCategories(e).length === 0).length})
-            </option>
-            {categories.map((catItem) => {
-              const count = events.filter((e) => normalizeCategories(e).includes(catItem.id)).length
-              return (
-                <option key={catItem.id} value={catItem.id}>
-                  {catItem.label} {count > 0 ? `(${count})` : ''}
-                </option>
-              )
-            })}
-          </select>
+            {/* Category Filter Select */}
+            <select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-indigo-400 cursor-pointer"
+              title="Filtra per categoria"
+            >
+              <option value="all">Tutte le categorie ({events.length})</option>
+              <option value="none">
+                Senza categoria ({events.filter((e) => normalizeCategories(e).length === 0).length})
+              </option>
+              {categories.map((catItem) => {
+                const count = events.filter((e) => normalizeCategories(e).includes(catItem.id)).length
+                return (
+                  <option key={catItem.id} value={catItem.id}>
+                    {catItem.label} {count > 0 ? `(${count})` : ''}
+                  </option>
+                )
+              })}
+            </select>
+          </div>
         </div>
       </div>
 
       {/* 0. SINGLE DAY / OGGI VIEW */}
       {mode === 'day' && (
-        <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-3xl border border-white/90 dark:border-slate-800 shadow-2xl shadow-indigo-950/10 overflow-hidden">
-          {/* Header Giornata Pastello */}
-          <div className="p-5 sm:p-6 bg-gradient-to-r from-[#e2efff] via-[#ece8ff] to-[#e4f6ef] dark:from-slate-800 dark:to-slate-900 border-b border-indigo-200/70 dark:border-slate-800 text-slate-800 dark:text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center space-x-4">
-              <div className="w-15 h-15 rounded-2xl bg-white dark:bg-slate-800 border border-indigo-200 dark:border-slate-700 flex flex-col items-center justify-center shadow-xs shrink-0">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+        <div className="bg-white dark:bg-zinc-950 rounded-xl border border-slate-200 dark:border-zinc-800 shadow-xs overflow-visible">
+          {/* Header Giornata */}
+          <div className="px-4 py-3.5 sm:px-5 sm:py-4 bg-slate-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-t-xl">
+            <div className="flex items-center space-x-3">
+              <div className="w-12 h-12 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center shrink-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
                   {format(currentDate, 'MMM', { locale: it })}
                 </span>
-                <span className="text-2xl font-extrabold leading-none text-slate-900 dark:text-white">
+                <span className="text-xl font-extrabold leading-none text-slate-900 dark:text-white">
                   {format(currentDate, 'd')}
                 </span>
               </div>
               <div>
                 <div className="flex items-center space-x-2">
-                  <h2 className="text-xl sm:text-2xl font-extrabold capitalize text-slate-900 dark:text-white">
+                  <h2 className="text-base sm:text-lg font-extrabold capitalize text-slate-900 dark:text-white">
                     {format(currentDate, 'EEEE d MMMM yyyy', { locale: it })}
                   </h2>
                   {isCurrentDateToday && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#fff0c2] text-amber-950 border border-amber-300 text-xs font-extrabold uppercase tracking-wider">
+                    <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold uppercase tracking-wider">
                       Oggi
                     </span>
                   )}
                 </div>
-                <p className="text-sm text-slate-700 dark:text-slate-300 font-medium mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-slate-300 font-medium mt-0.5">
                   {selectedDayEvents.length}{' '}
                   {selectedDayEvents.length === 1 ? 'evento in programma' : 'eventi in programma'}
                   {selectedDayTasks.length > 0 &&
@@ -390,42 +468,57 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              {selectedDayEvents.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setShareTarget({
-                      dayEvents: selectedDayEvents,
-                      dayDate: currentDate,
-                    })
-                  }
-                  className="flex items-center space-x-2 px-4 py-2.5 rounded-2xl bg-[#dff5ea] hover:bg-[#ccf0de] dark:bg-emerald-800 dark:hover:bg-emerald-700 text-emerald-950 dark:text-white border border-emerald-300 dark:border-emerald-600 text-sm font-extrabold transition cursor-pointer"
-                  title="Condividi tutto il programma di questo giorno su WhatsApp o con card logo"
-                >
-                  <Share2 className="w-4 h-4" />
-                  <span>Condividi Giornata</span>
-                </button>
-              )}
-
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => onOpenEventModal(undefined, format(currentDate, 'yyyy-MM-dd'))}
-                className="flex items-center space-x-2 px-4 py-2.5 rounded-2xl bg-white hover:bg-indigo-50 dark:bg-slate-700 text-indigo-950 dark:text-white border border-indigo-200 dark:border-slate-600 text-sm font-extrabold shadow-2xs transition cursor-pointer"
+                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 dark:bg-slate-700 text-indigo-900 dark:text-white border border-slate-200 dark:border-slate-600 text-xs font-bold transition cursor-pointer"
               >
-                <Plus className="w-4 h-4 text-indigo-600 dark:text-indigo-300" />
+                <Plus className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-300" />
                 <span>Aggiungi Evento</span>
               </button>
+
+              {selectedDayEvents.length > 0 && (
+                <div className="relative" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenMenuId((prev) => (prev === 'day-header' ? null : 'day-header'))}
+                    className="p-1.5 rounded-lg bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition cursor-pointer"
+                    title="Opzioni giornata"
+                    aria-label="Opzioni giornata"
+                  >
+                    <MoreVertical className="w-4 h-4" />
+                  </button>
+                  {openMenuId === 'day-header' && (
+                    <div className="absolute right-0 mt-1.5 w-48 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg py-1 z-40">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null)
+                          setShareTarget({
+                            dayEvents: selectedDayEvents,
+                            dayDate: currentDate,
+                          })
+                        }}
+                        className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
+                      >
+                        <Share2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Condividi Giornata</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
           {/* Lista Eventi e Attività del Giorno */}
-          <div className="p-5 sm:p-6 space-y-4">
+          <div className="p-3.5 sm:p-4 space-y-2.5">
             {selectedDayEvents.length === 0 && selectedDayTasks.length === 0 ? (
-              <div className="text-center py-14 px-4 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 space-y-3">
-                <CalendarIcon className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto" />
+              <div className="text-center py-12 px-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2.5">
+                <CalendarIcon className="w-10 h-10 text-slate-300 dark:text-slate-700 mx-auto" />
                 <div>
-                  <h3 className="text-base font-black text-slate-700 dark:text-slate-300">
+                  <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300">
                     Nessun impegno per {isCurrentDateToday ? 'oggi' : 'questo giorno'}
                   </h3>
                   <p className="text-xs text-slate-400 mt-1">
@@ -438,33 +531,29 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 {selectedDayEvents.map((evt) => {
                   const evtCats = normalizeCategories(evt)
                   const conf = categoryService.getCategoryStyle(evtCats[0])
+                  const calColor = getEventCalendarColor(evt)
                   const hasAttachments = Boolean(evt.attachments && evt.attachments.length > 0)
+                  const menuKey = `day-${evt.id}`
 
                   return (
                     <div
                       key={evt.id}
                       onClick={() => onOpenEventModal(evt)}
-                      className={`p-5 rounded-3xl bg-white dark:bg-slate-800/90 border-2 ${conf.border} hover:border-indigo-500 shadow-md hover:shadow-xl transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
+                      style={calColor ? { borderLeftColor: calColor } : undefined}
+                      className={`p-3.5 sm:px-4 rounded-lg bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 border-l-4 ${conf.border} hover:border-indigo-400 transition cursor-pointer flex items-start justify-between gap-3`}
                     >
-                      <div className="flex items-start space-x-4">
-                        {/* Logo & Orario laterale */}
-                        <div className="flex flex-col items-center space-y-1.5 shrink-0">
-                          <div className="w-12 h-12 rounded-2xl overflow-hidden shadow-md ring-2 ring-teal-500/30 bg-white p-0.5">
-                            <img
-                              src={appLogo}
-                              alt="RicordaMi"
-                              className="w-full h-full object-cover rounded-xl"
-                            />
-                          </div>
-                          <span className="px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 font-black text-[11px]">
+                      <div className="flex items-start space-x-3 min-w-0 flex-1">
+                        {/* Orario compatto laterale */}
+                        <div className="w-16 sm:w-20 pt-0.5 shrink-0">
+                          <span className="inline-block px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-700/70 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] w-full text-center">
                             {evt.allDay ? 'Giornata' : formatTimeSafe(evt.start)}
                           </span>
                         </div>
 
-                        <div className="space-y-1.5">
+                        <div className="space-y-1 min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="flex items-center space-x-1 text-xs font-black text-indigo-600 dark:text-indigo-400">
-                              <Clock className="w-3.5 h-3.5 shrink-0" />
+                            <span className="flex items-center space-x-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                              <Clock className="w-3 h-3 shrink-0" />
                               <span>
                                 {(() => {
                                   const sDay = extractLocalDateStr(evt.start)
@@ -488,7 +577,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               return (
                                 <span
                                   key={catId}
-                                  className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-lg border ${catConf.badge}`}
+                                  className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border ${catConf.badge}`}
                                 >
                                   {catConf.label}
                                 </span>
@@ -496,46 +585,69 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             })}
 
                             {hasAttachments && (
-                              <span className="flex items-center space-x-1 text-[10px] font-black text-indigo-700 dark:text-indigo-300 bg-indigo-100 dark:bg-indigo-950/60 px-2 py-0.5 rounded-lg">
+                              <span className="flex items-center space-x-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-md">
                                 <Paperclip className="w-3 h-3" />
                                 <span>{evt.attachments!.length} allegati</span>
                               </span>
                             )}
                           </div>
 
-                          <h4 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                          <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
                             {evt.title}
                           </h4>
 
                           {evt.description && (
-                            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed">
+                            <p className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed">
                               {evt.description}
                             </p>
                           )}
 
                           {evt.location && (
-                            <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center space-x-1 pt-0.5 font-semibold">
-                              <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                            <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center space-x-1 font-medium">
+                              <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
                               <span>{evt.location}</span>
                             </p>
                           )}
                         </div>
                       </div>
 
-                      {/* Azione Condividi su WhatsApp / Card */}
-                      <div className="flex items-center justify-end space-x-2 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100 dark:border-slate-700">
+                      {/* Menù laterale tre puntini */}
+                      <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setShareTarget({ event: evt })
-                          }}
-                          className="flex items-center space-x-1.5 px-3.5 py-2 rounded-2xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-xs font-black transition shadow-2xs cursor-pointer"
-                          title="Condividi su WhatsApp o con card logo"
+                          onClick={() => setOpenMenuId((prev) => (prev === menuKey ? null : menuKey))}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                          title="Azioni evento"
+                          aria-label="Azioni evento"
                         >
-                          <Share2 className="w-3.5 h-3.5" />
-                          <span>Condividi</span>
+                          <MoreVertical className="w-4 h-4" />
                         </button>
+                        {openMenuId === menuKey && (
+                          <div className="absolute right-0 mt-1 w-44 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg py-1 z-40">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null)
+                                onOpenEventModal(evt)
+                              }}
+                              className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5 text-indigo-500" />
+                              <span>Apri / Modifica</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null)
+                                setShareTarget({ event: evt })
+                              }}
+                              className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
+                            >
+                              <Share2 className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Condividi</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )
@@ -543,19 +655,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
                 {/* Attività (Cose da Fare) in scadenza nel giorno selezionato */}
                 {selectedDayTasks.length > 0 && (
-                  <div className="pt-2 space-y-2">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 px-1">
+                  <div className="pt-2 space-y-1.5">
+                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 px-1">
                       Cose da Fare in scadenza ({selectedDayTasks.length})
                     </h4>
                     {selectedDayTasks.map((task) => (
                       <div
                         key={task.id}
                         onClick={() => onOpenTaskModal(task)}
-                        className="p-3.5 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex items-center justify-between cursor-pointer hover:bg-emerald-100/70 transition"
+                        className="p-2.5 px-3.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between cursor-pointer hover:bg-emerald-100/70 transition"
                       >
-                        <div className="flex items-center space-x-2.5">
+                        <div className="flex items-center space-x-2">
                           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                          <span className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-200">
+                          <span className="text-xs sm:text-sm font-bold text-emerald-950 dark:text-emerald-200">
                             {task.title}
                           </span>
                         </div>
@@ -574,14 +686,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
       {/* 1. MONTH VIEW */}
       {mode === 'month' && (
-        <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-3xl border border-white/90 dark:border-slate-800 shadow-2xl shadow-indigo-950/10 overflow-hidden">
-          {/* Day of Week Headers with Soft Pastel Background */}
-          <div className="grid grid-cols-7 bg-[#e8effd] dark:bg-slate-800 border-b border-indigo-200/70 dark:border-slate-700 text-indigo-950 dark:text-indigo-200 text-center py-3.5">
+        <div className="bg-white dark:bg-zinc-950 rounded-xl border border-slate-200 dark:border-zinc-800 shadow-xs overflow-hidden">
+          {/* Day of Week Headers */}
+          <div className="grid grid-cols-7 bg-slate-900 dark:bg-zinc-900 border-b border-slate-800 dark:border-zinc-700 text-white text-center py-2.5">
             {['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'].map(
               (day, idx) => (
                 <span
                   key={day}
-                  className="text-xs sm:text-sm font-extrabold uppercase tracking-wider"
+                  className="text-[11px] sm:text-xs font-bold uppercase tracking-wider"
                 >
                   <span className="hidden md:inline">{day}</span>
                   <span className="md:hidden">{['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'][idx]}</span>
@@ -591,7 +703,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
 
           {/* Month Day Cells */}
-          <div className="grid grid-cols-7 auto-rows-fr divide-x divide-y divide-slate-100 dark:divide-slate-800 border-b border-slate-100 dark:border-slate-800">
+          <div className="grid grid-cols-7 auto-rows-fr divide-x divide-y divide-slate-200/70 dark:divide-slate-800">
             {monthDays.map((day) => {
               const dayEvents = getEventsOnDay(day)
               const dayTasks = getTasksOnDay(day)
@@ -604,12 +716,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <div
                   key={day.toISOString()}
                   onClick={() => onOpenEventModal(undefined, dateStr)}
-                  className={`min-h-[82px] sm:min-h-[140px] p-1 sm:p-2 transition group flex flex-col justify-between hover:bg-indigo-50/40 dark:hover:bg-slate-800/60 cursor-pointer min-w-0 ${
+                  className={`min-h-[80px] sm:min-h-[126px] p-1.5 sm:p-2 transition group flex flex-col justify-between hover:bg-indigo-50/50 dark:hover:bg-zinc-900 cursor-pointer min-w-0 ${
                     !isCurrMonth
-                      ? 'bg-slate-50/40 dark:bg-slate-950/50 opacity-35'
+                      ? 'bg-slate-100/80 dark:bg-black/60 opacity-45'
                       : isWeekend
-                      ? 'bg-amber-50/20 dark:bg-slate-900/40'
-                      : 'bg-white dark:bg-slate-900'
+                      ? 'bg-slate-50 dark:bg-zinc-950'
+                      : 'bg-white dark:bg-black'
                   }`}
                 >
                   {/* Top cell row */}
@@ -622,10 +734,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         setMode('day')
                       }}
                       title="Apri vista giornaliera per questa data"
-                      className={`text-xs sm:text-sm font-extrabold w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl transition cursor-pointer ${
+                      className={`text-xs font-extrabold w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-md transition cursor-pointer ${
                         isDayToday
-                          ? 'bg-[#cfe2ff] text-indigo-950 border border-indigo-300 dark:bg-indigo-600 dark:text-white shadow-xs'
-                          : 'text-slate-800 dark:text-slate-200 hover:bg-indigo-100 dark:hover:bg-slate-700 group-hover:text-indigo-700'
+                          ? 'bg-indigo-600 text-white shadow-2xs'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-indigo-100 dark:hover:bg-slate-700 group-hover:text-indigo-700'
                       }`}
                     >
                       {format(day, 'd')}
@@ -637,7 +749,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         e.stopPropagation()
                         onOpenEventModal(undefined, dateStr)
                       }}
-                      className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-100 rounded-lg transition"
+                      className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition"
                       title="Aggiungi evento qui"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -645,10 +757,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   </div>
 
                   {/* Badges container */}
-                  <div className="flex-1 space-y-1.5 overflow-hidden">
+                  <div className="flex-1 space-y-1 overflow-hidden">
                     {dayEvents.slice(0, 3).map((evt) => {
                       const eventCats = normalizeCategories(evt)
                       const conf = categoryService.getCategoryStyle(eventCats[0])
+                      const calColor = getEventCalendarColor(evt)
+                      const calText = calColor ? getContrastTextColor(calColor) : undefined
                       const hasAttachments = Boolean(evt.attachments && evt.attachments.length > 0)
 
                       return (
@@ -658,14 +772,25 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             e.stopPropagation()
                             onOpenEventModal(evt)
                           }}
-                          className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-xl text-xs font-bold border truncate transition hover:scale-[1.02] ${conf.bg} ${conf.text} ${conf.border}`}
-                          title={evt.title}
+                          style={
+                            calColor
+                              ? {
+                                  backgroundColor: calColor,
+                                  borderColor: calColor,
+                                  color: calText,
+                                }
+                              : undefined
+                          }
+                          className={`flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[11px] font-bold border truncate transition hover:opacity-90 ${
+                            calColor ? '' : `${conf.bg} ${conf.text} ${conf.border}`
+                          }`}
+                          title={evt.calendarName ? `${evt.title} (${evt.calendarName})` : evt.title}
                         >
                           <div className="flex items-center space-x-0.5 shrink-0">
                             {eventCats.map((c) => {
                               const s = categoryService.getCategoryStyle(c)
                               return (
-                                <span key={c} className={`w-1.5 h-1.5 rounded-full ${s.dot} ring-1 ring-white/60`} />
+                                <span key={c} className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />
                               )
                             })}
                           </div>
@@ -673,7 +798,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             {!evt.allDay && formatTimeSafe(evt.start)} {evt.title}
                           </span>
                           {hasAttachments && (
-                            <Paperclip className="w-3 h-3 shrink-0 opacity-80" />
+                            <Paperclip className="w-2.5 h-2.5 shrink-0 opacity-80" />
                           )}
                         </div>
                       )
@@ -687,7 +812,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           e.stopPropagation()
                           onOpenTaskModal(task)
                         }}
-                        className="flex items-center space-x-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-[#e5f7ee] dark:bg-emerald-950/60 text-emerald-950 dark:text-emerald-100 border border-emerald-200 dark:border-emerald-700 truncate"
+                        className="flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-100 border border-emerald-200 dark:border-emerald-700 truncate"
                         title={`Attività: ${task.title}`}
                       >
                         <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
@@ -703,7 +828,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           setCurrentDate(day)
                           setMode('day')
                         }}
-                        className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 pl-1 hover:underline"
+                        className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 pl-1 hover:underline"
                       >
                         +{dayEvents.length - 3} altri
                       </button>
@@ -718,8 +843,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
       {/* 2. WEEK VIEW */}
       {mode === 'week' && (
-        <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-2xl sm:rounded-3xl border border-white/80 dark:border-slate-800 shadow-xl shadow-indigo-950/5 overflow-x-auto">
-          <div className="grid grid-cols-7 divide-x divide-slate-100 dark:divide-slate-800 min-w-[540px] sm:min-w-0">
+        <div className="bg-white dark:bg-zinc-950 rounded-xl border border-slate-200 dark:border-zinc-800 shadow-xs overflow-x-auto">
+          <div className="grid grid-cols-7 divide-x divide-slate-200/80 dark:divide-slate-800 min-w-[540px] sm:min-w-0">
             {weekDays.map((day) => {
               const dayEvents = getEventsOnDay(day)
               const dayTasks = getTasksOnDay(day)
@@ -727,27 +852,27 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               const dateStr = format(day, 'yyyy-MM-dd')
 
               return (
-                <div key={day.toISOString()} className="min-h-[480px] flex flex-col">
+                <div key={day.toISOString()} className="min-h-[460px] flex flex-col">
                   {/* Header */}
                   <div
                     onClick={() => {
                       setCurrentDate(day)
                       setMode('day')
                     }}
-                    className={`p-3 text-center border-b border-slate-100 dark:border-slate-800 cursor-pointer hover:bg-indigo-50/50 transition ${
+                    className={`p-2.5 text-center border-b border-slate-200 dark:border-zinc-800 cursor-pointer hover:bg-indigo-50 dark:hover:bg-zinc-900 transition ${
                       isDayToday
-                        ? 'bg-gradient-to-b from-indigo-100 via-purple-50 to-white dark:from-indigo-950/80 dark:to-slate-900'
-                        : 'bg-slate-50/70 dark:bg-slate-800/40'
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-50 dark:bg-zinc-900'
                     }`}
                     title="Clicca per aprire la vista di questo giorno"
                   >
-                    <p className="text-[11px] font-black uppercase text-slate-500 dark:text-slate-400">
+                    <p className={`text-[10px] font-bold uppercase ${isDayToday ? 'text-indigo-100' : 'text-slate-500 dark:text-zinc-400'}`}>
                       {format(day, 'EEE', { locale: it })}
                     </p>
                     <span
-                      className={`inline-block mt-0.5 text-sm font-black w-8 h-8 leading-8 rounded-xl ${
+                      className={`inline-block mt-0.5 text-xs font-extrabold w-7 h-7 leading-7 rounded-md ${
                         isDayToday
-                          ? 'bg-gradient-to-tr from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/30'
+                          ? 'bg-white text-indigo-700'
                           : 'text-slate-800 dark:text-slate-200'
                       }`}
                     >
@@ -758,11 +883,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   {/* Events in day column */}
                   <div
                     onClick={() => onOpenEventModal(undefined, dateStr)}
-                    className="flex-1 p-2 space-y-2 hover:bg-indigo-50/20 dark:hover:bg-slate-800/20 cursor-pointer"
+                    className="flex-1 p-1.5 space-y-1.5 hover:bg-slate-50/50 dark:hover:bg-slate-800/20 cursor-pointer"
                   >
                     {dayEvents.map((evt) => {
                       const evtCats = normalizeCategories(evt)
                       const conf = categoryService.getCategoryStyle(evtCats[0])
+                      const calColor = getEventCalendarColor(evt)
+                      const calText = calColor ? getContrastTextColor(calColor) : undefined
                       return (
                         <div
                           key={evt.id}
@@ -770,19 +897,30 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             e.stopPropagation()
                             onOpenEventModal(evt)
                           }}
-                          className={`p-2.5 rounded-2xl text-xs font-bold border shadow-xs transition hover:scale-[1.02] ${conf.bg} ${conf.text} ${conf.border}`}
+                          style={
+                            calColor
+                              ? {
+                                  backgroundColor: calColor,
+                                  borderColor: calColor,
+                                  color: calText,
+                                }
+                              : undefined
+                          }
+                          className={`p-2 rounded-md text-[11px] font-bold border transition hover:opacity-90 ${
+                            calColor ? '' : `${conf.bg} ${conf.text} ${conf.border}`
+                          }`}
                         >
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-black">
+                          <div className="flex items-center justify-between mb-0.5">
+                            <span className="text-[10px] font-bold">
                               {evt.allDay ? 'Tutto il giorno' : formatTimeSafe(evt.start)}
                             </span>
                             {evt.attachments && evt.attachments.length > 0 && (
                               <Paperclip className="w-3 h-3 text-slate-500" />
                             )}
                           </div>
-                          <p className="font-black line-clamp-2">{evt.title}</p>
+                          <p className="font-bold line-clamp-2">{evt.title}</p>
                           {evt.location && (
-                            <p className="text-[10px] opacity-85 truncate flex items-center space-x-1 mt-1 font-medium">
+                            <p className="text-[10px] opacity-80 truncate flex items-center space-x-1 mt-0.5">
                               <MapPin className="w-2.5 h-2.5" />
                               <span>{evt.location}</span>
                             </p>
@@ -798,10 +936,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           e.stopPropagation()
                           onOpenTaskModal(t)
                         }}
-                        className="p-2 rounded-xl text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 shadow-2xs"
+                        className="p-1.5 rounded-md text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-700"
                       >
                         <span className="flex items-center space-x-1">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
                           <span className="truncate">{t.title}</span>
                         </span>
                       </div>
@@ -816,9 +954,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
       {/* 3. AGENDA / STREAM VIEW (DA OGGI IN POI) */}
       {mode === 'agenda' && (
-        <div className="space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-2">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Prossimi eventi in Agenda (da oggi in poi: {upcomingAgendaEvents.length})
             </span>
 
@@ -826,7 +964,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsAgendaSelectionMode(true)}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-black transition cursor-pointer"
+                className="flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold transition cursor-pointer"
               >
                 <CheckSquare className="w-3.5 h-3.5" />
                 <span>Seleziona per Calendario WS</span>
@@ -836,35 +974,35 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
           {/* Barra azioni selezione multipla per condivisione calendario su WhatsApp */}
           {upcomingAgendaEvents.length > 0 && (isAgendaSelectionMode || selectedAgendaIds.length > 0) && (
-            <div className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2.5 p-3 sm:p-4 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-2 border-emerald-500/40 shadow-xl shadow-emerald-950/10">
-              <div className="flex items-center space-x-2.5">
-                <span className="px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-200 text-xs font-black">
+            <div className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-emerald-400 shadow-md">
+              <div className="flex items-center space-x-2">
+                <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-200 text-xs font-bold">
                   {selectedAgendaEvents.length}{' '}
                   {selectedAgendaEvents.length === 1 ? 'voce selezionata' : 'voci selezionate'}
                 </span>
                 <button
                   type="button"
                   onClick={handleToggleSelectAllAgenda}
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition cursor-pointer"
                 >
                   {allAgendaSelected ? 'Deseleziona tutte' : 'Seleziona tutte'}
                 </button>
               </div>
 
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-1.5">
                 <button
                   type="button"
                   disabled={selectedAgendaEvents.length === 0}
                   onClick={() => setShareTarget({ selectedEvents: selectedAgendaEvents })}
-                  className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-black shadow-md shadow-emerald-600/20 transition cursor-pointer"
+                  className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold transition cursor-pointer"
                 >
-                  <MessageCircle className="w-4 h-4" />
+                  <MessageCircle className="w-3.5 h-3.5" />
                   <span>Condividi Calendario WS</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleExitAgendaSelection}
-                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer"
                   title="Annulla selezione"
                 >
                   <X className="w-4 h-4" />
@@ -874,9 +1012,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           )}
 
           {upcomingAgendaEvents.length === 0 ? (
-            <div className="text-center py-16 bg-white/95 dark:bg-slate-900/95 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8 shadow-sm">
-              <CalendarIcon className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-slate-700 dark:text-slate-300">
+            <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 p-6">
+              <CalendarIcon className="w-10 h-10 text-slate-300 dark:text-slate-700 mx-auto mb-2.5" />
+              <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300">
                 Nessun evento futuro in agenda
               </h3>
               <p className="text-xs text-slate-400 mt-1">
@@ -887,8 +1025,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             upcomingAgendaEvents.map((evt) => {
               const evtCats = normalizeCategories(evt)
               const conf = categoryService.getCategoryStyle(evtCats[0])
+              const calColor = getEventCalendarColor(evt)
               const hasAttachments = Boolean(evt.attachments && evt.attachments.length > 0)
               const isSelected = selectedAgendaIds.includes(evt.id)
+              const menuKey = `agenda-${evt.id}`
 
               return (
                 <div
@@ -900,65 +1040,58 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       onOpenEventModal(evt)
                     }
                   }}
-                  className={`p-5 rounded-3xl transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-4 border ${
+                  style={!isSelected && calColor ? { borderLeftColor: calColor } : undefined}
+                  className={`p-3.5 sm:px-4 rounded-lg transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-l-4 ${
                     isSelected
-                      ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-500 ring-2 ring-emerald-500/40 shadow-lg'
-                      : `bg-white/95 dark:bg-slate-900/95 ${conf.border} hover:border-indigo-500 shadow-md hover:shadow-2xl`
+                      ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-500 ring-1 ring-emerald-500/40'
+                      : `bg-white dark:bg-zinc-950 border-slate-200 dark:border-zinc-800 ${conf.border} hover:border-indigo-400`
                   }`}
                 >
-                  <div className="flex items-start space-x-3 sm:space-x-4">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        if (!isAgendaSelectionMode) setIsAgendaSelectionMode(true)
-                        toggleAgendaEventSelection(evt.id)
-                      }}
-                      className={`mt-1 p-1.5 rounded-xl transition cursor-pointer shrink-0 ${
-                        isSelected
-                          ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/60'
-                          : 'text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                      title={isSelected ? 'Deseleziona evento' : 'Seleziona evento per calendario'}
-                      aria-label={isSelected ? 'Deseleziona evento' : 'Seleziona evento'}
-                    >
-                      {isSelected ? (
-                        <CheckSquare className="w-5 h-5" />
-                      ) : (
-                        <Square className="w-5 h-5" />
-                      )}
-                    </button>
+                  <div className="flex items-start space-x-2.5 sm:space-x-3 min-w-0 flex-1">
+                    {isAgendaSelectionMode && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          toggleAgendaEventSelection(evt.id)
+                        }}
+                        className={`mt-0.5 p-1 rounded-md transition cursor-pointer shrink-0 ${
+                          isSelected
+                            ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/60'
+                            : 'text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                        title={isSelected ? 'Deseleziona evento' : 'Seleziona evento'}
+                      >
+                        {isSelected ? (
+                          <CheckSquare className="w-4 h-4" />
+                        ) : (
+                          <Square className="w-4 h-4" />
+                        )}
+                      </button>
+                    )}
 
-                    <div className="w-12 h-12 rounded-2xl overflow-hidden shadow-md ring-2 ring-teal-500/30 bg-white p-0.5 shrink-0">
-                      <img
-                        src={appLogo}
-                        alt="RicordaMi"
-                        className="w-full h-full object-cover rounded-xl"
-                      />
-                    </div>
-
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {evtCats.map((catId) => {
                           const catConf = categoryService.getCategoryStyle(catId)
                           return (
                             <span
                               key={catId}
-                              className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-lg border ${catConf.badge}`}
+                              className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border ${catConf.badge}`}
                             >
                               {catConf.label}
                             </span>
                           )
                         })}
                         {hasAttachments && (
-                          <span className="flex items-center space-x-1 text-[10px] font-black text-indigo-700 dark:text-indigo-300 bg-indigo-100 dark:bg-indigo-950/60 px-2 py-0.5 rounded-lg">
+                          <span className="flex items-center space-x-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-md">
                             <Paperclip className="w-3 h-3" />
                             <span>{evt.attachments!.length} allegati</span>
                           </span>
                         )}
                       </div>
 
-                      <h4 className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1.5">
+                      <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-1">
                         {evt.title}
                       </h4>
 
@@ -969,15 +1102,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       )}
 
                       {evt.location && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center space-x-1 mt-1 font-semibold">
-                          <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                        <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center space-x-1 mt-1 font-medium">
+                          <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
                           <span>{evt.location}</span>
                         </p>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end space-x-4 text-xs font-semibold text-slate-600 dark:text-slate-300 sm:text-right shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center justify-between sm:justify-end space-x-3 text-xs font-semibold text-slate-600 dark:text-slate-300 sm:text-right shrink-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 dark:border-slate-800">
                     <div>
                       {(() => {
                         const sDay = extractLocalDateStr(evt.start)
@@ -985,7 +1118,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         if (eDay > sDay) {
                           return (
                             <>
-                              <p className="text-slate-900 dark:text-white font-black text-xs sm:text-sm capitalize">
+                              <p className="text-slate-800 dark:text-white font-bold text-xs capitalize">
                                 Dal {formatDateSafe(evt.start, 'EEE d MMM yyyy')}{' '}
                                 {!evt.allDay && (
                                   <span className="text-indigo-600 dark:text-indigo-400">
@@ -993,7 +1126,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                   </span>
                                 )}
                               </p>
-                              <p className="text-slate-800 dark:text-slate-200 font-black text-xs sm:text-sm capitalize">
+                              <p className="text-slate-700 dark:text-slate-200 font-bold text-xs capitalize">
                                 Al {formatDateSafe(evt.end, 'EEE d MMM yyyy')}{' '}
                                 <span className="text-indigo-600 dark:text-indigo-400">
                                   {evt.allDay ? '• Tutto il giorno' : `• ${formatTimeSafe(evt.end)}`}
@@ -1004,10 +1137,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         }
                         return (
                           <>
-                            <p className="text-slate-900 dark:text-white font-black text-sm sm:text-base capitalize">
+                            <p className="text-slate-800 dark:text-white font-bold text-xs sm:text-sm capitalize">
                               {formatDateSafe(evt.start, 'EEEE d MMMM yyyy')}
                             </p>
-                            <p className="text-xs text-indigo-600 dark:text-indigo-400 font-black">
+                            <p className="text-xs text-indigo-600 dark:text-indigo-400 font-bold">
                               {evt.allDay
                                 ? 'Tutto il giorno'
                                 : `${formatTimeSafe(evt.start)} - ${formatTimeSafe(evt.end)}`}
@@ -1017,18 +1150,56 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       })()}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setShareTarget({ event: evt })
-                      }}
-                      className="flex items-center space-x-1.5 px-3.5 py-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-xs font-black transition shadow-2xs cursor-pointer"
-                      title="Condividi evento su WhatsApp o con card logo"
-                    >
-                      <Share2 className="w-4 h-4" />
-                      <span>Condividi</span>
-                    </button>
+                    {/* Menù laterale tre puntini */}
+                    <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => setOpenMenuId((prev) => (prev === menuKey ? null : menuKey))}
+                        className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                        title="Azioni evento"
+                        aria-label="Azioni evento"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+                      {openMenuId === menuKey && (
+                        <div className="absolute right-0 mt-1 w-48 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg py-1 z-40">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null)
+                              onOpenEventModal(evt)
+                            }}
+                            className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-indigo-500" />
+                            <span>Apri / Modifica</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null)
+                              setShareTarget({ event: evt })
+                            }}
+                            className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
+                          >
+                            <Share2 className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Condividi</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null)
+                              if (!isAgendaSelectionMode) setIsAgendaSelectionMode(true)
+                              toggleAgendaEventSelection(evt.id)
+                            }}
+                            className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
+                          >
+                            <CheckSquare className="w-3.5 h-3.5 text-sky-600" />
+                            <span>{isSelected ? 'Deseleziona' : 'Seleziona per WS'}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )

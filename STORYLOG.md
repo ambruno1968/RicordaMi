@@ -7,6 +7,16 @@
 
 ---
 
+## [v1.1.0] — 4 Dicembre 2026
+### Multi-Calendario con Colori Personalizzabili, Note Vocali Rapide & Tema Bianco/Nero Vivace
+- **Multi-Calendario Google & Colori:** visualizzazione simultanea di più calendari (anche condivisi in sola lettura), colori eventi allineati al calendario e selettore colore personalizzabile per ciascun calendario.
+- **Note Vocali Rapide ("Premi e parla"):** tasto microfono discreto in **Note & Post-it** per registrare note vocali con trascrizione live e riascolto diretto.
+- **Grafica Lineare & Tema Bianco/Nero:** calendario più lineare con menù laterali a tre puntini (`⋮`), base bianca (tema chiaro), base nera (tema scuro) e colori vivaci ad alto contrasto.
+- **Post-it Mobile & Condivisione:** su cellulare i Post-it restano compressi al solo titolo e si espandono al tocco; rimossa la dicitura del colore nella condivisione Note.
+- **Fix Cartella Unica Google Drive:** risolto il problema delle cartelle duplicate con lock di risoluzione e blocco salvataggio JSON nella radice di Drive.
+
+---
+
 ## [v1.0.0] — 3 Dicembre 2026
 ### Prima Release Ufficiale RicordaMi con OAuth 2.0 Google Cloud Integrato
 - **Autenticazione Google OAuth 2.0 Ufficiale:** integrato il Client ID Google Cloud dell'app per il riconoscimento diretto e il collegamento sicuro con il proprio account Google personale.

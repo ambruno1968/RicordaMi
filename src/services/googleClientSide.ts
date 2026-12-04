@@ -56,6 +56,8 @@ const STORAGE_KEYS = {
   EXPLICIT_LOGOUT: 'ricordami_google_explicit_logout',
   CALENDAR_ID: 'ricordami_selected_cal_id',
   CALENDAR_NAME: 'ricordami_selected_cal_name',
+  VISIBLE_CALENDARS: 'ricordami_visible_cal_ids',
+  CALENDAR_COLORS: 'ricordami_calendar_colors_v1',
   DRIVE_FOLDER_NAME: 'ricordami_drive_folder_name',
   FOLDER_ID: 'ricordami_resolved_folder_id',
   TASK_FOLDER_ID: 'ricordami_task_folder_id',
@@ -87,6 +89,9 @@ class GoogleClientSide {
   private refreshTimer: any = null
   private refreshPromise: Promise<string | null> | null = null
   private reorganizePromise: Promise<void> | null = null
+  private pendingRootFolderPromise: Promise<string> | null = null
+  private pendingSubfolderPromises = new Map<string, Promise<string>>()
+  private verifiedRootFolderInSession = false
   private saveCategoriesMutex: Promise<void> = Promise.resolve()
   public lastAuthError: boolean = false
 
@@ -98,6 +103,7 @@ class GoogleClientSide {
       this.cachedAttachmentsFolderId = localStorage.getItem(STORAGE_KEYS.ATTACHMENTS_FOLDER_ID)
       this.cachedVoiceFolderId = localStorage.getItem(STORAGE_KEYS.VOICE_FOLDER_ID)
       this.cachedNotesFolderId = localStorage.getItem(STORAGE_KEYS.NOTES_FOLDER_ID)
+      this.cachedDiaryFolderId = localStorage.getItem(STORAGE_KEYS.DIARY_FOLDER_ID)
 
       this.restoreSessionFromIndexedDB()
       this.setupLifecycleListeners()
@@ -181,8 +187,75 @@ class GoogleClientSide {
       if (summary) {
         localStorage.setItem(STORAGE_KEYS.CALENDAR_NAME, summary)
       }
+      // Assicura che il calendario predefinito sia anche tra quelli visibili
+      const visible = this.getVisibleCalendarIds()
+      if (!visible.includes(cleanId)) {
+        this.setVisibleCalendarIds([cleanId, ...visible])
+      }
     } catch {}
     this.persistSessionToIndexedDB()
+  }
+
+  public isCalendarReadOnly(accessRole?: string): boolean {
+    return accessRole === 'reader' || accessRole === 'freeBusyReader'
+  }
+
+  public getVisibleCalendarIds(): string[] {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.VISIBLE_CALENDARS)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed)) {
+          const clean = parsed.filter((id) => typeof id === 'string' && id.trim().length > 0)
+          if (clean.length > 0) return Array.from(new Set(clean))
+        }
+      }
+    } catch {}
+    const fallback = this.cachedCalendarId || localStorage.getItem(STORAGE_KEYS.CALENDAR_ID) || 'primary'
+    return [fallback]
+  }
+
+  public setVisibleCalendarIds(ids: string[]): void {
+    try {
+      const clean = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)))
+      if (clean.length > 0) {
+        localStorage.setItem(STORAGE_KEYS.VISIBLE_CALENDARS, JSON.stringify(clean))
+      } else {
+        const fallback = this.cachedCalendarId || 'primary'
+        localStorage.setItem(STORAGE_KEYS.VISIBLE_CALENDARS, JSON.stringify([fallback]))
+      }
+    } catch {}
+  }
+
+  public getCalendarColorOverrides(): Record<string, string> {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.CALENDAR_COLORS)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed && typeof parsed === 'object') return parsed
+      }
+    } catch {}
+    return {}
+  }
+
+  public setCalendarColorOverride(calendarId: string, hexColor: string): void {
+    try {
+      const map = this.getCalendarColorOverrides()
+      if (hexColor && hexColor.trim()) {
+        map[calendarId] = hexColor.trim()
+      } else {
+        delete map[calendarId]
+      }
+      localStorage.setItem(STORAGE_KEYS.CALENDAR_COLORS, JSON.stringify(map))
+    } catch {}
+  }
+
+  public getEffectiveCalendarColor(calendarId?: string, googleBackgroundColor?: string): string {
+    const overrides = this.getCalendarColorOverrides()
+    if (calendarId && overrides[calendarId]) {
+      return overrides[calendarId]
+    }
+    return googleBackgroundColor || '#2563eb'
   }
 
   private async restoreSessionFromIndexedDB() {
@@ -431,6 +504,7 @@ class GoogleClientSide {
       localStorage.removeItem(STORAGE_KEYS.USER)
       localStorage.removeItem(STORAGE_KEYS.CALENDAR_ID)
       localStorage.removeItem(STORAGE_KEYS.CALENDAR_NAME)
+      localStorage.removeItem(STORAGE_KEYS.VISIBLE_CALENDARS)
       this.clearCachedIds()
       localDB.clearAuthSession().catch(() => {})
     } catch {}
@@ -839,11 +913,9 @@ class GoogleClientSide {
 
   private async resolveRelevantCalendarIds(): Promise<string[]> {
     const selectedId = await this.resolveCalendarId()
-    const ids = new Set<string>([selectedId])
-    if (selectedId !== 'primary') {
-      ids.add('primary')
-    }
-    return Array.from(ids)
+    const visibleIds = this.getVisibleCalendarIds()
+    const ids = new Set<string>([selectedId, ...visibleIds])
+    return Array.from(ids).filter(Boolean)
   }
 
   private async fetchEventsFromSingleCalendar(
@@ -881,7 +953,16 @@ class GoogleClientSide {
   }
 
   public async getCalendarEvents(): Promise<AppCalendarEvent[]> {
-    const calendarIds = await this.resolveRelevantCalendarIds()
+    const [calendarIds, userCalendars] = await Promise.all([
+      this.resolveRelevantCalendarIds(),
+      this.listUserCalendars(),
+    ])
+    const calMetaMap = new Map(userCalendars.map((c) => [c.id, c]))
+    const primaryCal = userCalendars.find((c) => c.primary)
+    if (primaryCal) {
+      calMetaMap.set('primary', primaryCal)
+    }
+
     const timeMin = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString()
     const timeMax = new Date(Date.now() + 5 * 365 * 24 * 60 * 60 * 1000).toISOString()
 
@@ -972,6 +1053,13 @@ class GoogleClientSide {
           }
         }
 
+        const calMeta = calMetaMap.get(item.__calendarId)
+        const isCalReadOnly = calMeta ? this.isCalendarReadOnly(calMeta.accessRole) : false
+        const effectiveColor = this.getEffectiveCalendarColor(
+          calMeta?.id || item.__calendarId,
+          calMeta?.backgroundColor
+        )
+
         return {
           id: item.id || `evt_${Date.now()}`,
           title: item.summary || '(Senza titolo)',
@@ -985,6 +1073,9 @@ class GoogleClientSide {
           attachments,
           googleEventId: item.id,
           calendarId: item.__calendarId,
+          calendarName: calMeta?.summary,
+          calendarColor: effectiveColor,
+          readOnly: isCalReadOnly,
         }
       })
 
@@ -1234,53 +1325,129 @@ class GoogleClientSide {
   // GOOGLE DRIVE PERSONAL ACCOUNT INTEGRATION
   // ==========================================
 
-  public async resolveDriveFolderId(): Promise<string> {
-    if (this.cachedFolderId) return this.cachedFolderId
-
-    const folderName = this.getDriveFolderName()
-
+  private async isDriveFolderEmpty(folderId: string): Promise<boolean> {
     try {
-      const folderQuery = `name = '${folderName.replace(/'/g, "\\'")}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+      const q = `'${folderId}' in parents and trashed = false`
       const res = await this.fetchWithAuth(
-        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(folderQuery)}&fields=files(id,name)&pageSize=5`
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=1`
       )
+      if (!res.ok) return false
+      const data = await res.json()
+      return !Array.isArray(data.files) || data.files.length === 0
+    } catch {
+      return false
+    }
+  }
 
-      if (res.ok) {
-        const data = await res.json()
-        const folder = data.files && data.files[0]
-        if (folder?.id) {
-          this.cachedFolderId = folder.id
-          localStorage.setItem(STORAGE_KEYS.FOLDER_ID, folder.id)
-          return folder.id
-        }
-      }
+  private async pickCanonicalAndCleanupDuplicates(
+    candidates: Array<{ id: string; name?: string }>,
+    preferredId?: string | null
+  ): Promise<string> {
+    if (candidates.length === 0) return ''
+    if (candidates.length === 1) return candidates[0].id
 
-      // Crea automaticamente la cartella dedicata nel Google Drive personale dell'utente
-      const createRes = await this.fetchWithAuth('https://www.googleapis.com/drive/v3/files', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          name: folderName,
-          mimeType: 'application/vnd.google-apps.folder',
-          description: 'Cartella dati, note, attività e allegati di RicordaMi',
-        }),
-      })
-
-      if (createRes.ok) {
-        const created = await createRes.json()
-        if (created.id) {
-          this.cachedFolderId = created.id
-          localStorage.setItem(STORAGE_KEYS.FOLDER_ID, created.id)
-          return created.id
-        }
-      }
-    } catch (e) {
-      console.warn('[Google Drive] Risoluzione cartella fallita:', e)
+    // Verifica quali cartelle contengono dati e scegli quella canonica (non vuota, preferendo preferredId o la più vecchia)
+    const emptyMap = new Map<string, boolean>()
+    for (const c of candidates) {
+      emptyMap.set(c.id, await this.isDriveFolderEmpty(c.id))
     }
 
-    return ''
+    let canonicalId =
+      (preferredId &&
+        candidates.some((c) => c.id === preferredId) &&
+        !emptyMap.get(preferredId) &&
+        preferredId) ||
+      candidates.find((c) => !emptyMap.get(c.id))?.id ||
+      (preferredId && candidates.some((c) => c.id === preferredId) ? preferredId : candidates[0].id)
+
+    // Sposta nel cestino le eventuali cartelle duplicate completamente vuote
+    for (const c of candidates) {
+      if (c.id !== canonicalId && emptyMap.get(c.id)) {
+        try {
+          await this.fetchWithAuth(`https://www.googleapis.com/drive/v3/files/${c.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ trashed: true }),
+          })
+        } catch {}
+      }
+    }
+
+    return canonicalId
+  }
+
+  public async resolveDriveFolderId(): Promise<string> {
+    if (this.cachedFolderId && this.verifiedRootFolderInSession) {
+      return this.cachedFolderId
+    }
+
+    if (this.pendingRootFolderPromise) {
+      return this.pendingRootFolderPromise
+    }
+
+    this.pendingRootFolderPromise = (async () => {
+      const folderName = this.getDriveFolderName()
+
+      try {
+        const folderQuery = `'root' in parents and name = '${folderName.replace(/'/g, "\\'")}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+        const res = await this.fetchWithAuth(
+          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(folderQuery)}&orderBy=createdTime%20asc&fields=files(id,name,createdTime)&pageSize=20`
+        )
+
+        if (res.ok) {
+          const data = await res.json()
+          const files: Array<{ id: string; name?: string }> = Array.isArray(data.files)
+            ? data.files
+            : []
+          if (files.length > 0) {
+            const canonicalId = await this.pickCanonicalAndCleanupDuplicates(
+              files,
+              this.cachedFolderId
+            )
+            if (canonicalId) {
+              this.cachedFolderId = canonicalId
+              this.verifiedRootFolderInSession = true
+              localStorage.setItem(STORAGE_KEYS.FOLDER_ID, canonicalId)
+              return canonicalId
+            }
+          }
+        }
+
+        // Crea automaticamente una sola cartella dedicata nella root del Google Drive personale
+        const createRes = await this.fetchWithAuth('https://www.googleapis.com/drive/v3/files', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            name: folderName,
+            parents: ['root'],
+            mimeType: 'application/vnd.google-apps.folder',
+            description: 'Cartella dati, note, attività e allegati di RicordaMi',
+          }),
+        })
+
+        if (createRes.ok) {
+          const created = await createRes.json()
+          if (created.id) {
+            this.cachedFolderId = created.id
+            this.verifiedRootFolderInSession = true
+            localStorage.setItem(STORAGE_KEYS.FOLDER_ID, created.id)
+            return created.id
+          }
+        }
+      } catch (e) {
+        console.warn('[Google Drive] Risoluzione cartella fallita:', e)
+      }
+
+      return this.cachedFolderId || ''
+    })()
+
+    try {
+      return await this.pendingRootFolderPromise
+    } finally {
+      this.pendingRootFolderPromise = null
+    }
   }
 
   private parseDriveAttachmentCategories(appProperties?: Record<string, string>): string[] {
@@ -1372,49 +1539,70 @@ class GoogleClientSide {
     description: string
   ): Promise<string> {
     const parentFolderId = await this.resolveDriveFolderId()
+    const lockKey = `${parentFolderId || 'root'}:${folderName}`
+    const existingPending = this.pendingSubfolderPromises.get(lockKey)
+    if (existingPending) return existingPending
+
+    const promise = (async () => {
+      try {
+        const parentClause = parentFolderId ? `'${parentFolderId}' in parents and ` : ''
+        const q = `${parentClause}name = '${folderName.replace(
+          /'/g,
+          "\\'"
+        )}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+        const searchRes = await this.fetchWithAuth(
+          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&orderBy=createdTime%20asc&fields=files(id,name,createdTime)&pageSize=20`
+        )
+        if (searchRes.ok) {
+          const data = await searchRes.json()
+          const files: Array<{ id: string; name?: string }> = Array.isArray(data.files)
+            ? data.files
+            : []
+          if (files.length > 0) {
+            const canonicalId = await this.pickCanonicalAndCleanupDuplicates(
+              files,
+              localStorage.getItem(storageKey)
+            )
+            if (canonicalId) {
+              localStorage.setItem(storageKey, canonicalId)
+              return canonicalId
+            }
+          }
+        }
+
+        const body: Record<string, any> = {
+          name: folderName,
+          mimeType: 'application/vnd.google-apps.folder',
+          description,
+        }
+        if (parentFolderId) {
+          body.parents = [parentFolderId]
+        }
+
+        const createRes = await this.fetchWithAuth('https://www.googleapis.com/drive/v3/files', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        if (createRes.ok) {
+          const created = await createRes.json()
+          if (created?.id) {
+            localStorage.setItem(storageKey, created.id)
+            return created.id
+          }
+        }
+      } catch (e) {
+        console.warn(`[Google Drive] Risoluzione sottocartella "${folderName}" fallita:`, e)
+      }
+      return parentFolderId
+    })()
+
+    this.pendingSubfolderPromises.set(lockKey, promise)
     try {
-      const parentClause = parentFolderId ? `'${parentFolderId}' in parents and ` : ''
-      const q = `${parentClause}name = '${folderName.replace(
-        /'/g,
-        "\\'"
-      )}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
-      const searchRes = await this.fetchWithAuth(
-        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=5`
-      )
-      if (searchRes.ok) {
-        const data = await searchRes.json()
-        const found = data.files && data.files[0]
-        if (found?.id) {
-          localStorage.setItem(storageKey, found.id)
-          return found.id
-        }
-      }
-
-      const body: Record<string, any> = {
-        name: folderName,
-        mimeType: 'application/vnd.google-apps.folder',
-        description,
-      }
-      if (parentFolderId) {
-        body.parents = [parentFolderId]
-      }
-
-      const createRes = await this.fetchWithAuth('https://www.googleapis.com/drive/v3/files', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      if (createRes.ok) {
-        const created = await createRes.json()
-        if (created?.id) {
-          localStorage.setItem(storageKey, created.id)
-          return created.id
-        }
-      }
-    } catch (e) {
-      console.warn(`[Google Drive] Risoluzione sottocartella "${folderName}" fallita:`, e)
+      return await promise
+    } finally {
+      this.pendingSubfolderPromises.delete(lockKey)
     }
-    return parentFolderId
   }
 
   public async resolveAttachmentsArchiveFolderId(): Promise<string> {
@@ -1776,40 +1964,29 @@ class GoogleClientSide {
     description?: string,
     matchSuffix?: string
   ): Promise<string> {
+    if (!folderId) {
+      throw new Error('Cartella Drive RicordaMi non risolta: salvataggio JSON annullato per evitare file nella radice.')
+    }
+
     const contentStr = JSON.stringify(data, null, 2)
     const jsonBlob = new Blob([contentStr], { type: 'application/json' })
 
     let existingFileId: string | null = null
     try {
-      if (folderId) {
-        const q = matchSuffix
-          ? `'${folderId}' in parents and trashed = false`
-          : `'${folderId}' in parents and name = '${fileName.replace(/'/g, "\\'")}' and trashed = false`
-        const searchRes = await this.fetchWithAuth(
-          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime%20desc&fields=files(id,name)&pageSize=50`,
-          { cache: 'no-store' }
-        )
-        if (searchRes.ok) {
-          const searchData = await searchRes.json()
-          const files: any[] = searchData.files || []
-          const match = matchSuffix
-            ? files.find((f) => f.name?.endsWith(matchSuffix))
-            : files.find((f) => f.name === fileName)
-          if (match?.id) existingFileId = match.id
-        }
-      }
-
-      if (!existingFileId && !matchSuffix) {
-        const globalQ = `name = '${fileName.replace(/'/g, "\\'")}' and trashed = false`
-        const globalRes = await this.fetchWithAuth(
-          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(globalQ)}&orderBy=modifiedTime%20desc&fields=files(id,name)&pageSize=10`,
-          { cache: 'no-store' }
-        )
-        if (globalRes.ok) {
-          const globalData = await globalRes.json()
-          const globalMatch = globalData.files?.[0]
-          if (globalMatch?.id) existingFileId = globalMatch.id
-        }
+      const q = matchSuffix
+        ? `'${folderId}' in parents and trashed = false`
+        : `'${folderId}' in parents and name = '${fileName.replace(/'/g, "\\'")}' and trashed = false`
+      const searchRes = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime%20desc&fields=files(id,name)&pageSize=50`,
+        { cache: 'no-store' }
+      )
+      if (searchRes.ok) {
+        const searchData = await searchRes.json()
+        const files: any[] = searchData.files || []
+        const match = matchSuffix
+          ? files.find((f) => f.name?.endsWith(matchSuffix))
+          : files.find((f) => f.name === fileName)
+        if (match?.id) existingFileId = match.id
       }
     } catch {}
 
@@ -2111,12 +2288,17 @@ class GoogleClientSide {
     this.cachedAttachmentsFolderId = null
     this.cachedVoiceFolderId = null
     this.cachedNotesFolderId = null
+    this.cachedDiaryFolderId = null
+    this.pendingRootFolderPromise = null
+    this.pendingSubfolderPromises.clear()
+    this.verifiedRootFolderInSession = false
     try {
       localStorage.removeItem(STORAGE_KEYS.FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.TASK_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.ATTACHMENTS_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.VOICE_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.NOTES_FOLDER_ID)
+      localStorage.removeItem(STORAGE_KEYS.DIARY_FOLDER_ID)
     } catch {}
   }
 

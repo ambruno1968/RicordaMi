@@ -27,6 +27,9 @@ export interface AppCalendarEvent {
   attachments?: EventAttachment[]
   googleEventId?: string
   calendarId?: string
+  calendarName?: string
+  calendarColor?: string
+  readOnly?: boolean
 }
 
 export const CATEGORY_COLORS: Record<

@@ -264,9 +264,9 @@ export function App() {
     }
 
     // All'accesso o primo avvio di sessione, pulisce la cache completamente in automatico e sincronizza
-    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v1_0_0')
+    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v1_1_0')
     if (!sessionCacheCleared || justConnected) {
-      sessionStorage.setItem('ricordami_cache_cleared_v1_0_0', 'true')
+      sessionStorage.setItem('ricordami_cache_cleared_v1_1_0', 'true')
       loadAllData(justConnected, true)
     } else {
       loadAllData()
@@ -487,6 +487,51 @@ export function App() {
       category: categoryId || undefined,
       createdAt: now,
       updatedAt: now,
+    }
+    setNotes((prev) => [newNote, ...prev])
+    await api.saveNote(newNote)
+  }
+
+  async function handleCreateVoiceNote(
+    file: File,
+    color: NoteColor,
+    categoryId?: string,
+    transcript?: string,
+    durationSec?: number
+  ) {
+    const nowDate = new Date()
+    const nowIso = nowDate.toISOString()
+    const todayStr = nowIso.slice(0, 10)
+    const hh = String(nowDate.getHours()).padStart(2, '0')
+    const mm = String(nowDate.getMinutes()).padStart(2, '0')
+    const noteTitle = `Nota vocale ${hh}:${mm}`
+    const cats = categoryId ? [categoryId] : []
+
+    const uploaded = await api.uploadFile(file, cats, {
+      title: noteTitle,
+      note: transcript?.trim() || undefined,
+      date: todayStr,
+    })
+    setAttachments((prev) => [uploaded, ...prev])
+
+    const durationLabel =
+      typeof durationSec === 'number' && durationSec > 0
+        ? ` (${Math.floor(durationSec / 60)}:${String(durationSec % 60).padStart(2, '0')})`
+        : ''
+
+    const newNote: AppNoteItem = {
+      id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      title: noteTitle,
+      content: transcript?.trim() || `🎙️ Registrazione vocale${durationLabel}`,
+      color,
+      pinned: false,
+      categories: cats,
+      category: categoryId || undefined,
+      audioAttachmentId: uploaded.id,
+      audioAttachmentName: uploaded.name,
+      audioDurationSec: durationSec,
+      createdAt: nowIso,
+      updatedAt: nowIso,
     }
     setNotes((prev) => [newNote, ...prev])
     await api.saveNote(newNote)
@@ -857,10 +902,13 @@ export function App() {
               {currentView === 'notes' && (
                 <NotesView
                   notes={notes}
+                  attachments={attachments}
                   onOpenNoteModal={handleOpenNoteModal}
                   onQuickAddNote={handleQuickAddNote}
+                  onCreateVoiceNote={handleCreateVoiceNote}
                   onTogglePinNote={handleTogglePinNote}
                   onDeleteNote={handleDeleteNote}
+                  onPreviewAttachment={(att) => setPreviewAttachment(att)}
                 />
               )}
 

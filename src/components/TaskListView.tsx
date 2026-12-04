@@ -94,15 +94,15 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
 
   return (
     <div className="space-y-4 sm:space-y-6 max-w-4xl mx-auto pb-8 sm:pb-12">
-      {/* Top Pastel Banner & Quick Add */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#dff6ec] via-[#e4f4f6] to-[#e6f1fe] dark:from-slate-800 dark:via-emerald-950/45 dark:to-slate-800 rounded-2xl p-3.5 sm:p-4 sm:px-5 text-slate-800 dark:text-white shadow-sm border border-emerald-200/80 dark:border-slate-700">
+      {/* Top Banner Vivace & Quick Add */}
+      <div className="relative overflow-hidden bg-emerald-600 dark:bg-zinc-950 rounded-xl p-3.5 sm:p-4 sm:px-5 text-white shadow-xs border border-emerald-700 dark:border-emerald-500">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
           <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center space-x-1.5 text-slate-900 dark:text-white">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center space-x-1.5 text-white">
               <span>Cose da Fare</span>
-              <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0" />
+              <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
             </h1>
-            <p className="text-slate-700 dark:text-slate-300 text-xs sm:text-sm mt-0.5 font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <p className="text-emerald-100 dark:text-zinc-300 text-xs sm:text-sm mt-0.5 font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span>{pendingCount} da completare</span>
               <span>•</span>
               <span>{completedCount} completate</span>

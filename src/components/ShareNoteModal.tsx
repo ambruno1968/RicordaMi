@@ -7,11 +7,10 @@ import {
   Check,
   Image as ImageIcon,
   Calendar as CalendarIcon,
-  StickyNote,
   Download,
 } from 'lucide-react'
 import appLogo from '../assets/logo-icon.png'
-import { NOTE_COLORS, normalizeNoteCategories, type AppNoteItem } from '../types/note.ts'
+import { normalizeNoteCategories, type AppNoteItem } from '../types/note.ts'
 import { categoryService } from '../services/categoryService.ts'
 import { formatDateSafe } from '../utils/date.ts'
 import { APP_CREDITS } from '../config/version.ts'
@@ -32,7 +31,6 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ note, onClose })
   const capitalizedDate = dateFormatted.charAt(0).toUpperCase() + dateFormatted.slice(1)
   const noteCats = normalizeNoteCategories(note)
   const catLabels = noteCats.map((c) => categoryService.getCategoryStyle(c).label)
-  const colorLabel = NOTE_COLORS[note.color || 'yellow'].label
 
   function buildFormattedText(): string {
     if (!note) return ''
@@ -212,7 +210,7 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ note, onClose })
 
     ctx.fillStyle = '#0f766e'
     ctx.font = '800 22px system-ui, -apple-system, sans-serif'
-    ctx.fillText(`📅 ${capitalizedDate}   •   📝 Post-it ${colorLabel}`, cardX + 54, cursorY + 2)
+    ctx.fillText(`📅 ${capitalizedDate}`, cardX + 54, cursorY + 2)
 
     cursorY += 56
 
@@ -374,15 +372,11 @@ export const ShareNoteModal: React.FC<ShareNoteModalProps> = ({ note, onClose })
         <div className="p-5 sm:p-6 overflow-y-auto space-y-4 flex-1">
           {/* Card Elegante di Anteprima */}
           <div className="rounded-2xl border-2 border-teal-500/30 dark:border-teal-500/40 bg-gradient-to-b from-teal-50/50 to-white dark:from-slate-800/90 dark:to-slate-900 p-4 sm:p-5 shadow-md space-y-3">
-            {/* Barra Data e Tipo */}
+            {/* Barra Data */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/80 dark:border-slate-700/80">
               <div className="flex items-center space-x-2 text-teal-800 dark:text-teal-300 font-black text-xs sm:text-sm capitalize">
                 <CalendarIcon className="w-4 h-4 text-teal-600 shrink-0" />
                 <span>{capitalizedDate}</span>
-              </div>
-              <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-xl bg-amber-100/80 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 font-black text-xs">
-                <StickyNote className="w-3.5 h-3.5" />
-                <span>Post-it {colorLabel}</span>
               </div>
             </div>
 

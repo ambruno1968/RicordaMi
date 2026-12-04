@@ -79,6 +79,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   onPreviewAttachment,
 }) => {
   const isEditing = Boolean(event?.id)
+  const isReadOnly = Boolean(event?.readOnly)
 
   const defaultStart = initialDate
     ? `${initialDate}T09:00`
@@ -255,10 +256,12 @@ export const EventModal: React.FC<EventModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
-                {isEditing ? 'Modifica Evento' : 'Nuovo Evento in Agenda'}
+                {isReadOnly ? 'Dettagli Evento (Solo lettura)' : isEditing ? 'Modifica Evento' : 'Nuovo Evento in Agenda'}
               </h2>
               <p className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">
-                Sincronizzato con Google Calendar & Google Drive
+                {event?.calendarName
+                  ? `Calendario: ${event.calendarName}`
+                  : 'Sincronizzato con Google Calendar & Google Drive'}
               </p>
             </div>
           </div>
@@ -285,6 +288,11 @@ export const EventModal: React.FC<EventModalProps> = ({
 
         {/* Modal Body Form */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-5">
+          {isReadOnly && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs font-bold text-amber-900 dark:text-amber-200">
+              Questo evento appartiene a un calendario condiviso in sola lettura ({event?.calendarName || 'Google Calendar'}). Puoi visualizzarlo e condividerlo, ma non modificarlo o eliminarlo.
+            </div>
+          )}
           {/* Titolo */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
@@ -604,7 +612,7 @@ export const EventModal: React.FC<EventModalProps> = ({
 
         {/* Modal Footer */}
         <div className="flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 shrink-0">
-          {isEditing && onDelete ? (
+          {!isReadOnly && isEditing && onDelete ? (
             confirmDelete ? (
               <div className="flex items-center space-x-1.5">
                 <button
@@ -655,22 +663,24 @@ export const EventModal: React.FC<EventModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 rounded-xl transition"
+              className="px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
             >
-              Annulla
+              {isReadOnly ? 'Chiudi' : 'Annulla'}
             </button>
-            <button
-              onClick={handleSubmit}
-              disabled={isSaving || !title.trim()}
-              className="flex items-center space-x-2 px-5 py-2.5 text-sm font-extrabold text-indigo-950 dark:text-white bg-[#d6e4ff] hover:bg-[#c3d8ff] dark:bg-indigo-600 dark:hover:bg-indigo-500 border border-indigo-300 dark:border-indigo-500 disabled:opacity-50 rounded-xl shadow-xs transition cursor-pointer"
-            >
-              {isSaving ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Check className="w-4 h-4" />
-              )}
-              <span>{isEditing ? 'Salva Modifiche' : 'Crea Evento'}</span>
-            </button>
+            {!isReadOnly && (
+              <button
+                onClick={handleSubmit}
+                disabled={isSaving || !title.trim()}
+                className="flex items-center space-x-2 px-5 py-2.5 text-sm font-extrabold text-indigo-950 dark:text-white bg-[#d6e4ff] hover:bg-[#c3d8ff] dark:bg-indigo-600 dark:hover:bg-indigo-500 border border-indigo-300 dark:border-indigo-500 disabled:opacity-50 rounded-xl shadow-xs transition cursor-pointer"
+              >
+                {isSaving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Check className="w-4 h-4" />
+                )}
+                <span>{isEditing ? 'Salva Modifiche' : 'Crea Evento'}</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

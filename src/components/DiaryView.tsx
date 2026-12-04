@@ -176,20 +176,20 @@ export const DiaryView: React.FC<DiaryViewProps> = ({
 
   return (
     <div className="space-y-4 max-w-5xl mx-auto pb-12">
-      {/* Banner Pastello Diario Compatto */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#fdecf3] via-[#f2ecfe] to-[#e4f2fe] dark:from-slate-800 dark:via-rose-950/35 dark:to-slate-800 rounded-2xl p-3.5 sm:p-4 sm:px-5 text-slate-800 dark:text-white shadow-sm border border-rose-200/80 dark:border-slate-700 space-y-3">
+      {/* Banner Diario Vivace su base bianca/nera */}
+      <div className="relative overflow-hidden bg-rose-600 dark:bg-zinc-950 rounded-xl p-3.5 sm:p-4 sm:px-5 text-white shadow-xs border border-rose-700 dark:border-rose-500 space-y-3">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-4">
           <div className="space-y-0.5">
             <div className="flex items-center space-x-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-white/85 dark:bg-slate-900/70 text-rose-900 dark:text-rose-200 text-[11px] font-extrabold uppercase tracking-wide flex items-center space-x-1 border border-rose-200 dark:border-rose-800">
-                <BookHeart className="w-3.5 h-3.5 text-rose-500" />
+              <span className="px-2.5 py-0.5 rounded-md bg-white/15 dark:bg-rose-600 text-white text-[11px] font-bold uppercase tracking-wide flex items-center space-x-1 border border-white/25 dark:border-rose-500">
+                <BookHeart className="w-3.5 h-3.5 text-white" />
                 <span>Diario delle Attività Svolte</span>
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight capitalize text-slate-900 dark:text-white">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight capitalize text-white">
               {formatDateSafe(selectedDate, 'EEEE d MMMM yyyy')}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 font-medium">
+            <p className="text-xs sm:text-sm text-rose-100 dark:text-zinc-300 font-medium">
               {totalDoneCount}{' '}
               {totalDoneCount === 1 ? 'attività registrata' : 'attività registrate'} in questa giornata
             </p>

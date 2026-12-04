@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.0.0'
+export const APP_VERSION = 'v1.1.0'
 
 export interface AppCredits {
   appName: string
@@ -24,8 +24,8 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.0.0',
-  releaseDate: '3 Dicembre 2026',
+  version: '1.1.0',
+  releaseDate: '4 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
   description:
@@ -35,6 +35,19 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.1.0',
+    date: '04/12/2026',
+    title: 'Multi-Calendario con Colori Personalizzabili, Note Vocali Rapide & Tema Bianco/Nero Vivace',
+    type: 'minor',
+    changes: [
+      'Supporto multi-calendario simultaneo in Agenda, inclusi i calendari condivisi in sola lettura, con colori corrispondenti per ogni calendario e selettore colore personalizzabile.',
+      'Nuovo tasto microfono discreto in Note & Post-it ("premi e parla") per registrare note vocali rapide con trascrizione automatica e riascolto.',
+      'Grafica del calendario più lineare e professionale con menù laterali a tre puntini (⋮), tema chiaro su base bianca, tema scuro su base nera e colori vivaci ad alto contrasto.',
+      'Post-it compressi su cellulare al solo titolo con espansione al tocco; rimossa etichetta colore nella condivisione Note.',
+      'Risolta la creazione di cartelle duplicate su Google Drive (cartella unica canonica RicordaMi_Archivio e blocco salvataggio JSON in radice).',
+    ],
+  },
   {
     version: '1.0.0',
     date: '03/12/2026',

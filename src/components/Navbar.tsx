@@ -84,7 +84,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       {/* Desktop & Tablet Top Navbar — Fissa in alto */}
-      <header className="shrink-0 z-40 bg-[#fcfbf9]/98 dark:bg-slate-900/98 backdrop-blur-xl border-b border-slate-200/90 dark:border-slate-800 shadow-xs transition-colors duration-200 safe-top safe-x">
+      <header className="shrink-0 z-40 bg-white dark:bg-black border-b border-slate-200 dark:border-zinc-800 shadow-xs transition-colors duration-200 safe-top safe-x">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-18 flex items-center justify-between gap-2">
           {/* Brand Logo con apertura wiki al click */}
           <div
@@ -103,31 +103,31 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Center Navigation Pills (Desktop/Tablet) */}
-          <nav className="hidden lg:flex items-center space-x-1 bg-slate-100/80 dark:bg-slate-800/90 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-700/70">
+          <nav className="hidden lg:flex items-center space-x-1 bg-slate-100 dark:bg-zinc-900 p-1 rounded-xl border border-slate-200 dark:border-zinc-800">
             <button
               onClick={() => onSelectView('calendar')}
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
                 currentView === 'calendar'
-                  ? 'bg-[#e3effd] dark:bg-indigo-950/80 text-indigo-950 dark:text-indigo-200 border border-indigo-200/80 dark:border-indigo-700 shadow-2xs font-extrabold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/50'
+                  ? 'bg-indigo-600 text-white shadow-xs font-extrabold'
+                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-800'
               }`}
             >
-              <CalendarDays className="w-4 h-4 text-indigo-500" />
+              <CalendarDays className={`w-4 h-4 ${currentView === 'calendar' ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'}`} />
               <span>Agenda</span>
             </button>
 
             <button
               onClick={() => onSelectView('diary')}
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
                 currentView === 'diary'
-                  ? 'bg-[#fdecf3] dark:bg-rose-950/80 text-rose-950 dark:text-rose-200 border border-rose-200/80 dark:border-rose-700 shadow-2xs font-extrabold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/50'
+                  ? 'bg-rose-600 text-white shadow-xs font-extrabold'
+                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-800'
               }`}
             >
-              <BookHeart className="w-4 h-4 text-rose-500" />
+              <BookHeart className={`w-4 h-4 ${currentView === 'diary' ? 'text-white' : 'text-rose-600 dark:text-rose-400'}`} />
               <span>Diario</span>
               {diaryCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-rose-200/80 dark:bg-rose-900/60 text-rose-950 dark:text-rose-200 text-xs font-extrabold">
+                <span className={`px-1.5 py-0.5 rounded-full text-xs font-extrabold ${currentView === 'diary' ? 'bg-white/25 text-white' : 'bg-rose-600 text-white'}`}>
                   {diaryCount}
                 </span>
               )}
@@ -135,16 +135,16 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => onSelectView('tasks')}
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition relative cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-sm font-bold transition relative cursor-pointer ${
                 currentView === 'tasks'
-                  ? 'bg-[#e2f5eb] dark:bg-emerald-950/80 text-emerald-950 dark:text-emerald-200 border border-emerald-200/80 dark:border-emerald-700 shadow-2xs font-extrabold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/50'
+                  ? 'bg-emerald-600 text-white shadow-xs font-extrabold'
+                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-800'
               }`}
             >
-              <CheckSquare className="w-4 h-4 text-emerald-600" />
+              <CheckSquare className={`w-4 h-4 ${currentView === 'tasks' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
               <span>Task</span>
               {tasksPendingCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-emerald-200/90 dark:bg-emerald-800 text-emerald-950 dark:text-emerald-100 text-xs font-extrabold">
+                <span className={`px-1.5 py-0.5 rounded-full text-xs font-extrabold ${currentView === 'tasks' ? 'bg-white/25 text-white' : 'bg-emerald-600 text-white'}`}>
                   {tasksPendingCount}
                 </span>
               )}
@@ -152,16 +152,16 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => onSelectView('notes')}
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
                 currentView === 'notes'
-                  ? 'bg-[#fff3d6] dark:bg-amber-950/80 text-amber-950 dark:text-amber-200 border border-amber-200/80 dark:border-amber-700 shadow-2xs font-extrabold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/50'
+                  ? 'bg-amber-500 text-slate-950 shadow-xs font-extrabold'
+                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-800'
               }`}
             >
-              <StickyNote className="w-4 h-4 text-amber-500" />
+              <StickyNote className={`w-4 h-4 ${currentView === 'notes' ? 'text-slate-950' : 'text-amber-500'}`} />
               <span>Note</span>
               {notesCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-950 dark:text-amber-200 text-xs font-extrabold">
+                <span className={`px-1.5 py-0.5 rounded-full text-xs font-extrabold ${currentView === 'notes' ? 'bg-black/15 text-slate-950' : 'bg-amber-500 text-slate-950'}`}>
                   {notesCount}
                 </span>
               )}
@@ -169,16 +169,16 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => onSelectView('attachments')}
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
                 currentView === 'attachments'
-                  ? 'bg-[#f0e8fd] dark:bg-purple-950/80 text-purple-950 dark:text-purple-200 border border-purple-200/80 dark:border-purple-700 shadow-2xs font-extrabold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/50'
+                  ? 'bg-violet-600 text-white shadow-xs font-extrabold'
+                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-800'
               }`}
             >
-              <Paperclip className="w-4 h-4 text-purple-500" />
+              <Paperclip className={`w-4 h-4 ${currentView === 'attachments' ? 'text-white' : 'text-violet-600 dark:text-violet-400'}`} />
               <span>Documenti</span>
               {attachmentsCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-purple-200/80 dark:bg-purple-900/60 text-purple-950 dark:text-purple-200 text-xs font-extrabold">
+                <span className={`px-1.5 py-0.5 rounded-full text-xs font-extrabold ${currentView === 'attachments' ? 'bg-white/25 text-white' : 'bg-violet-600 text-white'}`}>
                   {attachmentsCount}
                 </span>
               )}
@@ -297,14 +297,14 @@ export const Navbar: React.FC<NavbarProps> = ({
       </header>
 
       {/* Mobile & Tablet Bottom Navigation Bar */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#fcfbf9]/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200 dark:border-slate-800 safe-bottom safe-x shadow-lg">
-        <div className="grid grid-cols-5 py-2 px-1 gap-1">
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-black border-t border-slate-200 dark:border-zinc-800 safe-bottom safe-x shadow-lg">
+        <div className="grid grid-cols-5 py-1.5 px-1 gap-1">
           <button
             onClick={() => onSelectView('calendar')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition ${
+            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-bold transition ${
               currentView === 'calendar'
-                ? 'bg-[#e3effd] dark:bg-indigo-950/70 text-indigo-950 dark:text-indigo-200 font-extrabold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
+                ? 'bg-indigo-600 text-white font-extrabold'
+                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
             }`}
           >
             <CalendarDays className="w-5 h-5 mb-0.5" />
@@ -313,10 +313,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={() => onSelectView('diary')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition ${
+            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-bold transition ${
               currentView === 'diary'
-                ? 'bg-[#fdecf3] dark:bg-rose-950/70 text-rose-950 dark:text-rose-200 font-extrabold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
+                ? 'bg-rose-600 text-white font-extrabold'
+                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
             }`}
           >
             <BookHeart className="w-5 h-5 mb-0.5" />
@@ -325,10 +325,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={() => onSelectView('tasks')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition relative ${
+            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-bold transition relative ${
               currentView === 'tasks'
-                ? 'bg-[#e2f5eb] dark:bg-emerald-950/70 text-emerald-950 dark:text-emerald-200 font-extrabold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
+                ? 'bg-emerald-600 text-white font-extrabold'
+                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
             }`}
           >
             <div className="relative">
@@ -344,10 +344,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={() => onSelectView('notes')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition ${
+            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-bold transition ${
               currentView === 'notes'
-                ? 'bg-[#fff3d6] dark:bg-amber-950/70 text-amber-950 dark:text-amber-200 font-extrabold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
+                ? 'bg-amber-500 text-slate-950 font-extrabold'
+                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
             }`}
           >
             <StickyNote className="w-5 h-5 mb-0.5" />
@@ -356,10 +356,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={() => onSelectView('attachments')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition ${
+            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-bold transition ${
               currentView === 'attachments'
-                ? 'bg-[#f0e8fd] dark:bg-purple-950/70 text-purple-950 dark:text-purple-200 font-extrabold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
+                ? 'bg-violet-600 text-white font-extrabold'
+                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
             }`}
           >
             <Paperclip className="w-5 h-5 mb-0.5" />

@@ -51,9 +51,15 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
     () => !googleClientSide.hasClientIdConfigured()
   )
 
-  // Calendari personali dell'utente collegato
+  // Calendari personali e condivisi dell'utente collegato
   const [userCalendars, setUserCalendars] = useState<GoogleCalendarOption[]>([])
   const [selectedCalId, setSelectedCalId] = useState<string>('primary')
+  const [visibleCalIds, setVisibleCalIds] = useState<string[]>(() =>
+    googleClientSide.getVisibleCalendarIds()
+  )
+  const [calColors, setCalColors] = useState<Record<string, string>>(() =>
+    googleClientSide.getCalendarColorOverrides()
+  )
 
   const isConnected = status.isGoogleConfigured || googleClientSide.isConnected()
   const userInfo = status.userInfo || googleClientSide.getUserInfo()
@@ -62,7 +68,10 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
 
   useEffect(() => {
     if (isConnected) {
-      googleClientSide.resolveCalendarId().then((id) => setSelectedCalId(id))
+      googleClientSide.resolveCalendarId().then((id) => {
+        setSelectedCalId(id)
+        setVisibleCalIds(googleClientSide.getVisibleCalendarIds())
+      })
       googleClientSide.listUserCalendars().then((cals) => {
         if (cals.length > 0) setUserCalendars(cals)
       })
@@ -92,8 +101,44 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
         : found.summary
       : GOOGLE_APP_CONFIG.defaultCalendarName
     googleClientSide.setSelectedCalendar(calId, label)
+    setVisibleCalIds(googleClientSide.getVisibleCalendarIds())
     await onRefreshStatus()
-    setSyncFeedback({ type: 'ok', text: `Calendario attivo impostato su "${label}".` })
+    setSyncFeedback({ type: 'ok', text: `Calendario predefinito impostato su "${label}".` })
+    setTimeout(() => setSyncFeedback(null), 3000)
+  }
+
+  async function handleToggleVisibleCalendar(calId: string) {
+    const exists = visibleCalIds.includes(calId)
+    let nextIds: string[]
+    if (exists) {
+      nextIds = visibleCalIds.filter((id) => id !== calId)
+      if (nextIds.length === 0) {
+        nextIds = [selectedCalId || 'primary']
+      }
+    } else {
+      nextIds = [...visibleCalIds, calId]
+    }
+    setVisibleCalIds(nextIds)
+    googleClientSide.setVisibleCalendarIds(nextIds)
+    await onRefreshStatus()
+  }
+
+  async function handleCalendarColorChange(calId: string, hexColor: string) {
+    googleClientSide.setCalendarColorOverride(calId, hexColor)
+    setCalColors(googleClientSide.getCalendarColorOverrides())
+    await onRefreshStatus()
+  }
+
+  async function handleSelectAllVisibleCalendars() {
+    if (userCalendars.length === 0) return
+    const allIds = userCalendars.map((c) => c.id)
+    setVisibleCalIds(allIds)
+    googleClientSide.setVisibleCalendarIds(allIds)
+    await onRefreshStatus()
+    setSyncFeedback({
+      type: 'ok',
+      text: `Attivati tutti i ${allIds.length} calendari (inclusi quelli condivisi).`,
+    })
     setTimeout(() => setSyncFeedback(null), 3000)
   }
 
@@ -117,6 +162,7 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
       setUserCalendars(cals)
       const resolvedId = await googleClientSide.resolveCalendarId()
       setSelectedCalId(resolvedId)
+      setVisibleCalIds(googleClientSide.getVisibleCalendarIds())
 
       setSyncFeedback({
         type: 'ok',
@@ -338,7 +384,7 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
                     <Calendar className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
-                        Calendario Google
+                        Calendario Predefinito (Scrittura)
                       </div>
                       {isConnected && userCalendars.length > 0 ? (
                         <select
@@ -346,11 +392,15 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
                           onChange={(e) => handleCalendarChange(e.target.value)}
                           className="mt-1 w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-sky-400"
                         >
-                          {userCalendars.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.primary ? `${c.summary} (Principale)` : c.summary}
-                            </option>
-                          ))}
+                          {userCalendars.map((c) => {
+                            const ro = googleClientSide.isCalendarReadOnly(c.accessRole)
+                            return (
+                              <option key={c.id} value={c.id} disabled={ro}>
+                                {c.primary ? `${c.summary} (Principale)` : c.summary}
+                                {ro ? ' — Solo lettura' : ''}
+                              </option>
+                            )
+                          })}
                         </select>
                       ) : (
                         <div className="font-bold text-slate-800 dark:text-white truncate">
@@ -374,6 +424,81 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
                     </div>
                   </div>
                 </div>
+
+                {/* Selezione Multipla Calendari Visualizzati (inclusi condivisi in sola lettura) */}
+                {isConnected && userCalendars.length > 0 && (
+                  <div className="mt-3 bg-white/90 dark:bg-slate-800/80 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
+                          Calendari Visualizzati Contemporaneamente ({visibleCalIds.length}/{userCalendars.length})
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Spunta tutti i calendari che vuoi vedere in Agenda, compresi quelli condivisi in sola lettura.
+                        </p>
+                      </div>
+                      {userCalendars.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={handleSelectAllVisibleCalendars}
+                          className="px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 dark:bg-sky-900/60 text-sky-900 dark:text-sky-100 text-xs font-bold transition cursor-pointer"
+                        >
+                          Attiva tutti
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                      {userCalendars.map((c) => {
+                        const checked = visibleCalIds.includes(c.id)
+                        const isReadOnly = googleClientSide.isCalendarReadOnly(c.accessRole)
+                        const activeColor = calColors[c.id] || c.backgroundColor || '#2563eb'
+                        return (
+                          <div
+                            key={c.id}
+                            className={`flex items-center space-x-2 p-2 rounded-xl border text-xs transition ${
+                              checked
+                                ? 'bg-sky-50/90 dark:bg-sky-950/40 border-sky-300 dark:border-sky-700'
+                                : 'bg-slate-50/70 dark:bg-slate-900/50 border-slate-200 dark:border-slate-700 hover:bg-slate-100/70'
+                            }`}
+                          >
+                            <label className="flex items-center space-x-2 min-w-0 flex-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => handleToggleVisibleCalendar(c.id)}
+                                className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 shrink-0 cursor-pointer"
+                              />
+                              <span className="font-bold text-slate-800 dark:text-slate-100 truncate flex-1">
+                                {c.summary}
+                              </span>
+                            </label>
+
+                            {c.primary && (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-200 text-[10px] font-bold shrink-0">
+                                Principale
+                              </span>
+                            )}
+                            {isReadOnly && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-[10px] font-bold shrink-0">
+                                Solo lettura
+                              </span>
+                            )}
+
+                            <input
+                              type="color"
+                              value={activeColor}
+                              onChange={(e) => handleCalendarColorChange(c.id, e.target.value)}
+                              title={`Scegli colore per "${c.summary}"`}
+                              aria-label={`Scegli colore per ${c.summary}`}
+                              className="w-6 h-6 p-0.5 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 cursor-pointer shrink-0"
+                            />
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Azioni Principali di Collegamento / Disconnessione */}

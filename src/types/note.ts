@@ -8,6 +8,9 @@ export interface AppNoteItem {
   pinned?: boolean
   category?: string
   categories?: string[]
+  audioAttachmentId?: string
+  audioAttachmentName?: string
+  audioDurationSec?: number
   createdAt: string
   updatedAt: string
 }
