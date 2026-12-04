@@ -29,6 +29,7 @@ export function isRealAttachment(f: { name?: string; mimeType?: string }): boole
     n === '_categories.json' ||
     n === '_notes.json' ||
     n === '_diary.json' ||
+    n === '_settings.json' ||
     n.includes('client secret') ||
     n.includes('service-account')
   ) {

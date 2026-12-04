@@ -78,11 +78,10 @@ export function App() {
       const next = !prev
       if (next) {
         document.documentElement.classList.add('dark')
-        localStorage.setItem('ricordami_theme', 'dark')
       } else {
         document.documentElement.classList.remove('dark')
-        localStorage.setItem('ricordami_theme', 'light')
       }
+      googleClientSide.saveThemeSetting(next ? 'dark' : 'light')
       return next
     })
   }
@@ -173,7 +172,14 @@ export function App() {
     try {
       if (purgeCache || showSyncIndicator) {
         await clearAppCaches()
+        if (googleClientSide.isConnected()) {
+          await googleClientSide.syncSettingsWithDrive()
+          setIsDark(localStorage.getItem('ricordami_theme') === 'dark')
+        }
         await categoryService.syncWithDrive()
+      } else if (googleClientSide.isConnected()) {
+        await googleClientSide.syncSettingsWithDrive()
+        setIsDark(localStorage.getItem('ricordami_theme') === 'dark')
       }
 
       const [status, fetchedEvents, fetchedTasks, fetchedNotes, fetchedDiary, fetchedAttachments] = await Promise.all([
@@ -266,9 +272,9 @@ export function App() {
     }
 
     // All'accesso o primo avvio di sessione, pulisce la cache completamente in automatico e sincronizza
-    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v1_2_2')
+    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v1_3_0')
     if (!sessionCacheCleared || justConnected) {
-      sessionStorage.setItem('ricordami_cache_cleared_v1_2_2', 'true')
+      sessionStorage.setItem('ricordami_cache_cleared_v1_3_0', 'true')
       loadAllData(justConnected, true)
     } else {
       loadAllData()

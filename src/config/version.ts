@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.2.2'
+export const APP_VERSION = 'v1.3.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.2.2',
+  version: '1.3.0',
   releaseDate: '4 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.3.0',
+    date: '04/12/2026',
+    title: 'Sincronizzazione Unificata Preferenze & Impostazioni su Cloud (_settings.json)',
+    type: 'minor',
+    changes: [
+      'Tutte le preferenze utente (calendari visualizzati, calendario predefinito, colori dei calendari e tema chiaro/scuro) sono ora salvate in un unico file _settings.json su Google Drive quando connesso, e gestite in locale offline.',
+      'Sincronizzazione automatica multi-dispositivo tra PC e smartphone sullo stesso account Google.',
+    ],
+  },
   {
     version: '1.2.2',
     date: '04/12/2026',

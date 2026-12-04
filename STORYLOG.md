@@ -7,6 +7,13 @@
 
 ---
 
+## [v1.3.0] — 4 Dicembre 2026
+### Sincronizzazione Unificata Preferenze & Impostazioni su Cloud (_settings.json)
+- **Impostazioni Unificate su Cloud:** salvataggio centralizzato in `_settings.json` dentro `RicordaMi_Archivio` di calendari selezionati, calendario predefinito, colori personalizzati dei calendari e tema chiaro/scuro (con fallback 100% locale quando scollegato).
+- **Allineamento Multi-Dispositivo:** PC e smartphone condividono automaticamente le stesse scelte di visualizzazione sullo stesso account Google.
+
+---
+
 ## [v1.2.2] — 4 Dicembre 2026
 ### Sync Automatico ogni 5 Minuti & Aggiornamento Forzato PWA Mobile
 - **Sync Periodico Cloud:** sincronizzazione automatica ogni 5 minuti con Google Calendar & Drive.

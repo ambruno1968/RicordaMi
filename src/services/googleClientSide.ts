@@ -58,6 +58,7 @@ const STORAGE_KEYS = {
   CALENDAR_NAME: 'ricordami_selected_cal_name',
   VISIBLE_CALENDARS: 'ricordami_visible_cal_ids',
   CALENDAR_COLORS: 'ricordami_calendar_colors_v1',
+  SETTINGS_UPDATED_AT: 'ricordami_settings_updated_at',
   DRIVE_FOLDER_NAME: 'ricordami_drive_folder_name',
   FOLDER_ID: 'ricordami_resolved_folder_id',
   TASK_FOLDER_ID: 'ricordami_task_folder_id',
@@ -93,6 +94,7 @@ class GoogleClientSide {
   private pendingSubfolderPromises = new Map<string, Promise<string>>()
   private verifiedRootFolderInSession = false
   private saveCategoriesMutex: Promise<void> = Promise.resolve()
+  private saveSettingsMutex: Promise<void> = Promise.resolve()
   public lastAuthError: boolean = false
 
   constructor() {
@@ -190,10 +192,13 @@ class GoogleClientSide {
       // Assicura che il calendario predefinito sia anche tra quelli visibili
       const visible = this.getVisibleCalendarIds()
       if (!visible.includes(cleanId)) {
-        this.setVisibleCalendarIds([cleanId, ...visible])
+        const nextVisible = [cleanId, ...visible]
+        localStorage.setItem(STORAGE_KEYS.VISIBLE_CALENDARS, JSON.stringify(nextVisible))
       }
+      localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(Date.now()))
     } catch {}
     this.persistSessionToIndexedDB()
+    this.pushSettingsToDrive()
   }
 
   public isCalendarReadOnly(accessRole?: string): boolean {
@@ -224,7 +229,9 @@ class GoogleClientSide {
         const fallback = this.cachedCalendarId || 'primary'
         localStorage.setItem(STORAGE_KEYS.VISIBLE_CALENDARS, JSON.stringify([fallback]))
       }
+      localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(Date.now()))
     } catch {}
+    this.pushSettingsToDrive()
   }
 
   public getCalendarColorOverrides(): Record<string, string> {
@@ -247,7 +254,17 @@ class GoogleClientSide {
         delete map[calendarId]
       }
       localStorage.setItem(STORAGE_KEYS.CALENDAR_COLORS, JSON.stringify(map))
+      localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(Date.now()))
     } catch {}
+    this.pushSettingsToDrive()
+  }
+
+  public saveThemeSetting(theme: 'light' | 'dark'): void {
+    try {
+      localStorage.setItem('ricordami_theme', theme)
+      localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(Date.now()))
+    } catch {}
+    this.pushSettingsToDrive()
   }
 
   public getEffectiveCalendarColor(calendarId?: string, googleBackgroundColor?: string): string {
@@ -2492,6 +2509,122 @@ class GoogleClientSide {
       )
     } catch (e) {
       console.warn('[Google Drive Diary] Errore salvataggio _diary.json:', e)
+    }
+  }
+
+  private getLocalSettingsSnapshot() {
+    let selectedCalendarId = this.cachedCalendarId || 'primary'
+    let selectedCalendarName = this.getSelectedCalendarName()
+    let theme: 'light' | 'dark' = 'light'
+    let updatedAt = 0
+    try {
+      selectedCalendarId = localStorage.getItem(STORAGE_KEYS.CALENDAR_ID) || selectedCalendarId
+      theme = localStorage.getItem('ricordami_theme') === 'dark' ? 'dark' : 'light'
+      updatedAt = Number(localStorage.getItem(STORAGE_KEYS.SETTINGS_UPDATED_AT) || 0)
+    } catch {}
+    return {
+      selectedCalendarId,
+      selectedCalendarName,
+      visibleCalendarIds: this.getVisibleCalendarIds(),
+      calendarColors: this.getCalendarColorOverrides(),
+      theme,
+      updatedAt,
+    }
+  }
+
+  private applySettingsSnapshot(s: any): void {
+    if (!s || typeof s !== 'object') return
+    try {
+      if (typeof s.selectedCalendarId === 'string' && s.selectedCalendarId.trim()) {
+        const nextCalId = s.selectedCalendarId.trim()
+        this.cachedCalendarId = nextCalId
+        localStorage.setItem(STORAGE_KEYS.CALENDAR_ID, nextCalId)
+      }
+      if (typeof s.selectedCalendarName === 'string' && s.selectedCalendarName.trim()) {
+        localStorage.setItem(STORAGE_KEYS.CALENDAR_NAME, s.selectedCalendarName.trim())
+      }
+      if (Array.isArray(s.visibleCalendarIds) && s.visibleCalendarIds.length > 0) {
+        const clean = Array.from(
+          new Set(s.visibleCalendarIds.filter((id: any) => typeof id === 'string' && id.trim()))
+        )
+        if (clean.length > 0) {
+          localStorage.setItem(STORAGE_KEYS.VISIBLE_CALENDARS, JSON.stringify(clean))
+        }
+      }
+      if (s.calendarColors && typeof s.calendarColors === 'object') {
+        localStorage.setItem(STORAGE_KEYS.CALENDAR_COLORS, JSON.stringify(s.calendarColors))
+      }
+      if (s.theme === 'dark' || s.theme === 'light') {
+        localStorage.setItem('ricordami_theme', s.theme)
+        document.documentElement.classList.toggle('dark', s.theme === 'dark')
+      }
+      if (typeof s.updatedAt === 'number' && s.updatedAt > 0) {
+        localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(s.updatedAt))
+      }
+    } catch {}
+  }
+
+  public pushSettingsToDrive(): Promise<void> {
+    if (!this.isConnected()) return Promise.resolve()
+    this.saveSettingsMutex = this.saveSettingsMutex.then(async () => {
+      try {
+        const folderId = await this.resolveDriveFolderId()
+        if (!folderId) return
+        const snapshot = this.getLocalSettingsSnapshot()
+        if (!snapshot.updatedAt) {
+          snapshot.updatedAt = Date.now()
+          localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(snapshot.updatedAt))
+        }
+        await this.uploadOrUpdateJsonFile(
+          folderId,
+          '_settings.json',
+          snapshot,
+          'Preferenze unificate RicordaMi (calendari, colori, tema)'
+        )
+      } catch (e) {
+        console.warn('[Google Drive Settings] Errore salvataggio _settings.json:', e)
+      }
+    })
+    return this.saveSettingsMutex
+  }
+
+  public async syncSettingsWithDrive(): Promise<void> {
+    if (!this.isConnected()) return
+    try {
+      const folderId = await this.resolveDriveFolderId()
+      if (!folderId) return
+      const q = `'${folderId}' in parents and name = '_settings.json' and trashed = false`
+      const res = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime%20desc&fields=files(id,name)&pageSize=5`,
+        { cache: 'no-store' }
+      )
+      if (!res.ok) return
+      const data = await res.json()
+      const file = data.files?.[0]
+      const local = this.getLocalSettingsSnapshot()
+
+      if (!file?.id) {
+        if (local.updatedAt > 0) {
+          await this.pushSettingsToDrive()
+        }
+        return
+      }
+
+      const contentRes = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`,
+        { cache: 'no-store' }
+      )
+      if (!contentRes.ok) return
+      const cloud = await contentRes.json()
+      const cloudUpdatedAt = Number(cloud?.updatedAt || 0)
+
+      if (cloudUpdatedAt >= local.updatedAt) {
+        this.applySettingsSnapshot(cloud)
+      } else if (local.updatedAt > cloudUpdatedAt) {
+        await this.pushSettingsToDrive()
+      }
+    } catch (e) {
+      console.warn('[Google Drive Settings] Errore sync _settings.json:', e)
     }
   }
 }
