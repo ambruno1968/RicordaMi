@@ -7,6 +7,14 @@
 
 ---
 
+## [v1.2.2] — 4 Dicembre 2026
+### Sync Automatico ogni 5 Minuti & Aggiornamento Forzato PWA Mobile
+- **Sync Periodico Cloud:** sincronizzazione automatica ogni 5 minuti con Google Calendar & Drive.
+- **Aggiornamento PWA Forzato:** attivazione immediata del nuovo Service Worker su mobile/desktop (`skipWaiting`, `clientsClaim`, controllo al ritorno in primo piano e reload automatico).
+- **Manutenzione Rapida:** pulsante **Forza Aggiornamento App** nella scheda **Gestione**.
+
+---
+
 ## [v1.2.1] — 4 Dicembre 2026
 ### Fix Sincronizzazione Multi-Dispositivo Task, Note, Diario & Auto-Refresh
 - **Sincronizzazione Eliminazioni Task:** risolto il bug per cui un task eliminato da telefono ricompariva su PC; Drive è ora fonte di verità per tutti i dispositivi.

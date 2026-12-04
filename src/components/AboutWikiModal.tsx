@@ -370,13 +370,39 @@ export const AboutWikiModal: React.FC<AboutWikiModalProps> = ({
               )}
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 space-y-1">
-              <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                Altre gestioni future
-              </h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Spazio dedicato ai futuri strumenti di amministrazione, backup e manutenzione avanzata di RicordaMi.
-              </p>
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Manutenzione App (PWA)
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Se su telefono non vedi subito l&apos;ultima versione, forza il ricaricamento del Service Worker e della cache.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      if ('serviceWorker' in navigator) {
+                        const regs = await navigator.serviceWorker.getRegistrations()
+                        for (const r of regs) {
+                          await r.unregister()
+                        }
+                      }
+                      if ('caches' in window) {
+                        const keys = await caches.keys()
+                        await Promise.all(keys.map((k) => caches.delete(k)))
+                      }
+                    } catch {}
+                    window.location.reload()
+                  }}
+                  className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-bold transition cursor-pointer shrink-0"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Forza Aggiornamento App</span>
+                </button>
+              </div>
             </div>
           </div>
         )}

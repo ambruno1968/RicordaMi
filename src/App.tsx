@@ -266,28 +266,39 @@ export function App() {
     }
 
     // All'accesso o primo avvio di sessione, pulisce la cache completamente in automatico e sincronizza
-    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v1_2_1')
+    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v1_2_2')
     if (!sessionCacheCleared || justConnected) {
-      sessionStorage.setItem('ricordami_cache_cleared_v1_2_1', 'true')
+      sessionStorage.setItem('ricordami_cache_cleared_v1_2_2', 'true')
       loadAllData(justConnected, true)
     } else {
       loadAllData()
     }
 
-    // Risincronizza automaticamente quando la scheda torna in primo piano (es. modifica da telefono -> PC)
+    // Risincronizza automaticamente ogni 5 minuti e quando la scheda torna in primo piano
     let lastAutoRefresh = Date.now()
+    const FIVE_MINUTES_MS = 5 * 60 * 1000
+
+    const runAutoCloudSync = () => {
+      if (!googleClientSide.isConnected()) return
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return
+      lastAutoRefresh = Date.now()
+      loadAllData(false, false)
+    }
+
+    const syncIntervalId = window.setInterval(runAutoCloudSync, FIVE_MINUTES_MS)
+
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible' && googleClientSide.isConnected()) {
         const now = Date.now()
         if (now - lastAutoRefresh > 25000) {
-          lastAutoRefresh = now
-          loadAllData(false, false)
+          runAutoCloudSync()
         }
       }
     }
     document.addEventListener('visibilitychange', handleVisibilityOrFocus)
     window.addEventListener('focus', handleVisibilityOrFocus)
     return () => {
+      window.clearInterval(syncIntervalId)
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
       window.removeEventListener('focus', handleVisibilityOrFocus)
     }

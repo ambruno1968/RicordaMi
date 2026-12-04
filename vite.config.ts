@@ -43,25 +43,25 @@ export default defineConfig({
         categories: ['productivity', 'utilities'],
         icons: [
           {
-            src: 'icon-192.png?v=1.2.1',
+            src: 'icon-192.png?v=1.2.2',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: 'icon-512.png?v=1.2.1',
+            src: 'icon-512.png?v=1.2.2',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: 'icon-maskable-512.png?v=1.2.1',
+            src: 'icon-maskable-512.png?v=1.2.2',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
           },
           {
-            src: 'favicon.svg?v=1.2.1',
+            src: 'favicon.svg?v=1.2.2',
             sizes: '512x512',
             type: 'image/svg+xml',
             purpose: 'any',
@@ -70,7 +70,10 @@ export default defineConfig({
       },
       workbox: {
         // Prefisso cache univoco per isolare e forzare aggiornamento PWA
-        cacheId: 'ricordami-pwa-v1.2.1',
+        cacheId: 'ricordami-pwa-v1.2.2',
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         runtimeCaching: [
           {

@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.2.1'
+export const APP_VERSION = 'v1.2.2'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.2.1',
+  version: '1.2.2',
   releaseDate: '4 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.2.2',
+    date: '04/12/2026',
+    title: 'Sync Automatico ogni 5 Minuti & Aggiornamento Forzato PWA Mobile',
+    type: 'patch',
+    changes: [
+      'Aggiunta sincronizzazione automatica periodica con Google Calendar & Drive ogni 5 minuti.',
+      'Forzato aggiornamento immediato del Service Worker PWA (skipWaiting, clientsClaim, check al ritorno in primo piano e reload automatico).',
+      'Aggiunto pulsante "Forza Aggiornamento App" nella scheda Gestione.',
+    ],
+  },
   {
     version: '1.2.1',
     date: '04/12/2026',
