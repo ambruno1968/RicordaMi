@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Navbar, type NavView } from './components/Navbar.tsx'
 import { CalendarView } from './components/CalendarView.tsx'
 import { TaskListView } from './components/TaskListView.tsx'
@@ -167,7 +167,12 @@ export function App() {
   const [syncNotice, setSyncNotice] = useState<string | null>(null)
 
   // Load Data with Bidirectional Sync and Category / Cache Refresh
+  const loadInFlightRef = useRef(false)
+
   async function loadAllData(showSyncIndicator = false, purgeCache = false) {
+    // Evita sincronizzazioni sovrapposte (risposte fuori ordine che sovrascrivono dati più recenti)
+    if (loadInFlightRef.current && !showSyncIndicator) return
+    loadInFlightRef.current = true
     if (showSyncIndicator) setIsSyncing(true)
     try {
       if (purgeCache || showSyncIndicator) {
@@ -257,6 +262,7 @@ export function App() {
     } catch (err) {
       console.error('Errore caricamento dati:', err)
     } finally {
+      loadInFlightRef.current = false
       setLoading(false)
       if (showSyncIndicator) setIsSyncing(false)
     }
@@ -280,56 +286,35 @@ export function App() {
       loadAllData()
     }
 
-    // Risincronizza automaticamente ogni 5 minuti e quando la scheda torna in primo piano
+    // Sincronizzazione automatica unica: ogni 30s (solo scheda visibile) e al ritorno in primo piano
     let lastAutoRefresh = Date.now()
-    const FIVE_MINUTES_MS = 5 * 60 * 1000
+    const POLL_MS = 30 * 1000
 
     const runAutoCloudSync = () => {
+      if (document.visibilityState !== 'visible') return
       if (!googleClientSide.isConnected()) return
       if (typeof navigator !== 'undefined' && !navigator.onLine) return
       lastAutoRefresh = Date.now()
       loadAllData(false, false)
     }
 
-    const syncIntervalId = window.setInterval(runAutoCloudSync, FIVE_MINUTES_MS)
+    const syncIntervalId = window.setInterval(runAutoCloudSync, POLL_MS)
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible' && googleClientSide.isConnected()) {
-        const now = Date.now()
-        if (now - lastAutoRefresh > 25000) {
+        if (Date.now() - lastAutoRefresh > 5000) {
           runAutoCloudSync()
         }
       }
     }
     document.addEventListener('visibilitychange', handleVisibilityOrFocus)
     window.addEventListener('focus', handleVisibilityOrFocus)
+    window.addEventListener('online', handleVisibilityOrFocus)
     return () => {
       window.clearInterval(syncIntervalId)
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
       window.removeEventListener('focus', handleVisibilityOrFocus)
-    }
-  }, [])
-
-  // Auto-poll Google Calendar every 25 seconds for bidirectional sync
-  useEffect(() => {
-    const interval = setInterval(() => {
-      loadAllData(false)
-    }, 25000)
-    return () => clearInterval(interval)
-  }, [])
-
-  // Auto-sync when window regains focus or tab becomes active
-  useEffect(() => {
-    const handleFocus = () => {
-      if (document.visibilityState === 'visible') {
-        loadAllData(false)
-      }
-    }
-    window.addEventListener('focus', handleFocus)
-    document.addEventListener('visibilitychange', handleFocus)
-    return () => {
-      window.removeEventListener('focus', handleFocus)
-      document.removeEventListener('visibilitychange', handleFocus)
+      window.removeEventListener('online', handleVisibilityOrFocus)
     }
   }, [])
 

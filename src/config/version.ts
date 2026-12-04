@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.4.1'
+export const APP_VERSION = 'v1.4.2'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.4.1',
+  version: '1.4.2',
   releaseDate: '4 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -36,7 +36,7 @@ export const APP_CREDITS: AppCredits = {
 
 export const APP_STORYLOG: StorylogEntry[] = [
   {
-    version: '1.4.1',
+    version: '1.4.2',
     date: '04/12/2026',
     title: 'Allineamento Esatto Colori tra Impostazioni, Calendario & Multi-Dispositivo',
     type: 'patch',
@@ -199,3 +199,5 @@ export const APP_STORYLOG: StorylogEntry[] = [
     ],
   },
 ]
+
+

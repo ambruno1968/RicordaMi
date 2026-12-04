@@ -2052,8 +2052,42 @@ class GoogleClientSide {
       STORAGE_KEYS.TASK_FOLDER_ID,
       'Archivio delle attività RicordaMi organizzate per data e descrizione'
     )
+    // Se la risoluzione fallisce, resolveSubfolderId restituisce la cartella padre: non va mai
+    // memorizzata come cartella dei task (altrimenti l'indice verrebbe cercato nel posto sbagliato).
+    const rootId = await this.resolveDriveFolderId()
+    if (!id || id === rootId) {
+      throw new Error('Cartella Archivio_Task non risolta')
+    }
     this.cachedTaskFolderId = id
     return id
+  }
+
+  private tasksMutex: Promise<unknown> = Promise.resolve()
+
+  // Serializza le scritture sull'indice dei task (evita read-modify-write concorrenti)
+  private withTasksLock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.tasksMutex.then(fn, fn)
+    this.tasksMutex = run.catch(() => {})
+    return run
+  }
+
+  private async readRemoteTaskIndex(folderId: string): Promise<AppTaskItem[]> {
+    const q = `'${folderId}' in parents and name = '_tasks_index.json' and trashed = false`
+    const res = await this.fetchWithAuth(
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime%20desc&fields=files(id)&pageSize=1`,
+      { cache: 'no-store' }
+    )
+    if (!res.ok) throw new Error(`Lettura indice task fallita (${res.status})`)
+    const data = await res.json()
+    const fileId = data.files?.[0]?.id
+    if (!fileId) return []
+    const content = await this.fetchWithAuth(
+      `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
+      { cache: 'no-store' }
+    )
+    if (!content.ok) throw new Error(`Lettura contenuto indice task fallita (${content.status})`)
+    const parsed = await content.json()
+    return Array.isArray(parsed) ? parsed.filter((t) => t && t.id) : []
   }
 
   public getTaskFileName(task: AppTaskItem): string {
@@ -2090,24 +2124,32 @@ class GoogleClientSide {
     const contentStr = JSON.stringify(data, null, 2)
     const jsonBlob = new Blob([contentStr], { type: 'application/json' })
 
+    // La ricerca del file esistente NON deve fallire in silenzio: se fallisse, verrebbe creato
+    // un duplicato e i dispositivi vedrebbero versioni diverse dello stesso indice.
     let existingFileId: string | null = null
-    try {
+    {
       const q = matchSuffix
         ? `'${folderId}' in parents and trashed = false`
         : `'${folderId}' in parents and name = '${fileName.replace(/'/g, "\\'")}' and trashed = false`
-      const searchRes = await this.fetchWithAuth(
-        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime%20desc&fields=files(id,name)&pageSize=50`,
-        { cache: 'no-store' }
-      )
-      if (searchRes.ok) {
+      let pageToken = ''
+      for (let page = 0; page < 20 && !existingFileId; page++) {
+        const searchRes = await this.fetchWithAuth(
+          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime%20desc&fields=nextPageToken,files(id,name)&pageSize=200${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`,
+          { cache: 'no-store' }
+        )
+        if (!searchRes.ok) {
+          throw new Error(`Ricerca file Drive fallita (${searchRes.status})`)
+        }
         const searchData = await searchRes.json()
         const files: any[] = searchData.files || []
         const match = matchSuffix
           ? files.find((f) => f.name?.endsWith(matchSuffix))
           : files.find((f) => f.name === fileName)
         if (match?.id) existingFileId = match.id
+        pageToken = searchData.nextPageToken || ''
+        if (!pageToken) break
       }
-    } catch {}
+    }
 
     const boundary = '-------RICORDAMI' + Math.random().toString(36).substring(2)
     const delimiter = `\r\n--${boundary}\r\n`
@@ -2142,6 +2184,7 @@ class GoogleClientSide {
         const d = await res.json()
         return d.id
       }
+      throw new Error(`Aggiornamento file Drive fallito (${res.status})`)
     }
 
     const buildPostBody = (withParent: boolean) => {
@@ -2182,22 +2225,9 @@ class GoogleClientSide {
       return d.id
     }
 
-    const fallbackRes = await this.fetchWithAuth(
-      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': `multipart/related; boundary=${boundary}`,
-        },
-        body: buildPostBody(false),
-      }
-    )
-    if (fallbackRes.ok) {
-      const d = await fallbackRes.json()
-      return d.id
-    }
-
-    return ''
+    // Nessun fallback nella radice di Drive: meglio un errore esplicito (che mantiene il dato
+    // "in attesa di sync") che un file finito nel posto sbagliato.
+    throw new Error(`Creazione file Drive fallita (${res.status})`)
   }
 
   public async getDriveTasks(): Promise<AppTaskItem[] | null> {
@@ -2317,31 +2347,50 @@ class GoogleClientSide {
     }
   }
 
-  public async saveDriveTask(task: AppTaskItem, allTasks: AppTaskItem[]): Promise<void> {
-    try {
+  /**
+   * Salva un singolo task su Drive con merge sull'indice REMOTO aggiornato
+   * (non sulla copia locale, che può essere obsoleta rispetto agli altri dispositivi).
+   * Lancia un errore se il salvataggio fallisce, così il chiamante mantiene il task "pending".
+   */
+  public saveDriveTask(task: AppTaskItem): Promise<void> {
+    return this.withTasksLock(async () => {
       const folderId = await this.resolveTaskArchiveFolderId()
-      const fileName = this.getTaskFileName(task)
+      const remote = await this.readRemoteTaskIndex(folderId)
+      const existing = remote.find((t) => t.id === task.id)
+      const taskTs = task.updatedAt || task.createdAt || ''
+      const existingTs = existing?.updatedAt || existing?.createdAt || ''
+      // Non sovrascrivere una versione remota più recente (modifica fatta da un altro dispositivo)
+      if (existing && existingTs > taskTs) return
+
       await this.uploadOrUpdateJsonFile(
         folderId,
-        fileName,
+        this.getTaskFileName(task),
         task,
         `Attività: ${task.title} - Scadenza: ${task.dueDate || 'Nessuna'}`,
         `_${task.id}.json`
       )
+      const next = [task, ...remote.filter((t) => t.id !== task.id)]
       await this.uploadOrUpdateJsonFile(
         folderId,
         '_tasks_index.json',
-        allTasks,
+        next,
         'Indice generale delle cose da fare RicordaMi'
       )
-    } catch (e) {
-      console.warn('[Google Drive Task Archive] Errore salvataggio singolo task:', e)
-    }
+    })
   }
 
-  public async deleteDriveTask(taskId: string, allTasks: AppTaskItem[]): Promise<boolean> {
-    try {
+  public deleteDriveTask(taskId: string): Promise<boolean> {
+    return this.withTasksLock(() => this.deleteDriveTaskLocked(taskId)).catch((e) => {
+      console.warn('[Google Drive Task Archive] Errore eliminazione task:', e)
+      return false
+    })
+  }
+
+  private async deleteDriveTaskLocked(taskId: string): Promise<boolean> {
+    {
       const folderId = await this.resolveTaskArchiveFolderId()
+      const remote = await this.readRemoteTaskIndex(folderId)
+      const allTasks = remote.filter((t) => t.id !== taskId)
       if (folderId) {
         const searchRes = await this.fetchWithAuth(
           `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
@@ -2366,8 +2415,6 @@ class GoogleClientSide {
         'Indice generale delle cose da fare RicordaMi'
       )
       return true
-    } catch {
-      return false
     }
   }
 
@@ -2550,6 +2597,7 @@ class GoogleClientSide {
       )
     } catch (e) {
       console.warn('[Google Drive Notes] Errore salvataggio _notes.json:', e)
+      throw e
     }
   }
 
@@ -2592,6 +2640,7 @@ class GoogleClientSide {
       )
     } catch (e) {
       console.warn('[Google Drive Diary] Errore salvataggio _diary.json:', e)
+      throw e
     }
   }
 
@@ -2727,3 +2776,4 @@ class GoogleClientSide {
 }
 
 export const googleClientSide = new GoogleClientSide()
+

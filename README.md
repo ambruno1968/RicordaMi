@@ -1,10 +1,10 @@
-# RicordaMi — Agenda, Note, Diario, Cose da Fare & Allegati (v1.4.1)
+# RicordaMi — Agenda, Note, Diario, Cose da Fare & Allegati (v1.4.2)
 
 **RicordaMi** è un'applicazione **PWA (Progressive Web App)** moderna, ad alta leggibilità e installabile su PC, smartphone e tablet, progettata per gestire in un unico spazio **Agenda & Calendario**, **Cose da Fare (To-Do & Checklist)**, **Note Post-it** e **Documenti / Allegati / Note Vocali**.
 
 L'app funziona immediatamente **Offline-First** sul dispositivo (tramite `IndexedDB`) e permette a ciascun utente di **collegare il proprio account Google personale** per sincronizzare impegni e file con il proprio **Google Calendar** e **Google Drive**.
 
-- **Versione attuale:** `1.4.1`
+- **Versione attuale:** `1.4.2`
 - **Repository GitHub:** https://github.com/ambruno1968/RicordaMi
 - **PWA GitHub Pages:** https://ambruno1968.github.io/RicordaMi/
 
@@ -59,3 +59,4 @@ Quando saranno disponibili le credenziali identificative ufficiali dell'app da G
    - `https://ambruno1968.github.io`
    - `http://localhost:5188`
 3. Impostare il Client ID in `.env` (`VITE_GOOGLE_CLIENT_ID=...`) prima della build, oppure incollarlo direttamente nel pannello **Collega Google > Credenziali Identificative App** dell'applicazione.
+
