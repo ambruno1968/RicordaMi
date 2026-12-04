@@ -19,6 +19,7 @@ import { api, clearAppCaches, type GoogleStatus } from '../services/api.ts'
 import {
   googleClientSide,
   GOOGLE_APP_CONFIG,
+  CALENDAR_PRESET_COLORS,
   type GoogleCalendarOption,
 } from '../services/googleClientSide.ts'
 import { localDB } from '../services/db.ts'
@@ -60,6 +61,7 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
   const [calColors, setCalColors] = useState<Record<string, string>>(() =>
     googleClientSide.getCalendarColorOverrides()
   )
+  const [openColorPickerCalId, setOpenColorPickerCalId] = useState<string | null>(null)
 
   const isConnected = status.isGoogleConfigured || googleClientSide.isConnected()
   const userInfo = status.userInfo || googleClientSide.getUserInfo()
@@ -129,9 +131,22 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
   }
 
   async function handleCalendarColorChange(calId: string, hexColor: string) {
+    setOpenColorPickerCalId(null)
     await googleClientSide.setCalendarColorOverride(calId, hexColor)
     setCalColors(googleClientSide.getCalendarColorOverrides())
     await onRefreshStatus()
+    setSyncFeedback({ type: 'ok', text: 'Colore calendario salvato e sincronizzato su Cloud.' })
+    setTimeout(() => setSyncFeedback(null), 2500)
+  }
+
+  async function handleResetStandardColors() {
+    if (userCalendars.length === 0) return
+    setOpenColorPickerCalId(null)
+    const nextMap = await googleClientSide.resetStandardCalendarColors(userCalendars)
+    setCalColors(nextMap)
+    await onRefreshStatus()
+    setSyncFeedback({ type: 'ok', text: 'Colori standard ripristinati e sincronizzati su Cloud.' })
+    setTimeout(() => setSyncFeedback(null), 3000)
   }
 
   async function handleSelectAllVisibleCalendars() {
@@ -443,61 +458,99 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
                         </p>
                       </div>
                       {userCalendars.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={handleSelectAllVisibleCalendars}
-                          className="px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 dark:bg-sky-900/60 text-sky-900 dark:text-sky-100 text-xs font-bold transition cursor-pointer"
-                        >
-                          Attiva tutti
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={handleResetStandardColors}
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-bold transition cursor-pointer"
+                            title="Assegna i colori standard condivisi e azzera quelli precedenti"
+                          >
+                            Colori standard
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleSelectAllVisibleCalendars}
+                            className="px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 dark:bg-sky-900/60 text-sky-900 dark:text-sky-100 text-xs font-bold transition cursor-pointer"
+                          >
+                            Attiva tutti
+                          </button>
+                        </div>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
-                      {userCalendars.map((c) => {
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+                      {userCalendars.map((c, idx) => {
                         const checked = visibleCalIds.includes(c.id)
                         const isReadOnly = googleClientSide.isCalendarReadOnly(c.accessRole)
-                        const activeColor = calColors[c.id] || c.backgroundColor || '#2563eb'
+                        const activeColor =
+                          calColors[c.id] ||
+                          (c.primary ? calColors['primary'] : undefined) ||
+                          googleClientSide.getStandardColorForIndex(idx)
+                        const isPickerOpen = openColorPickerCalId === c.id
                         return (
                           <div
                             key={c.id}
-                            className={`flex items-center space-x-2 p-2 rounded-xl border text-xs transition ${
+                            className={`p-2 rounded-xl border text-xs transition space-y-2 ${
                               checked
                                 ? 'bg-sky-50/90 dark:bg-sky-950/40 border-sky-300 dark:border-sky-700'
                                 : 'bg-slate-50/70 dark:bg-slate-900/50 border-slate-200 dark:border-slate-700 hover:bg-slate-100/70'
                             }`}
                           >
-                            <label className="flex items-center space-x-2 min-w-0 flex-1 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => handleToggleVisibleCalendar(c.id)}
-                                className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 shrink-0 cursor-pointer"
+                            <div className="flex items-center space-x-2">
+                              <label className="flex items-center space-x-2 min-w-0 flex-1 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => handleToggleVisibleCalendar(c.id)}
+                                  className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 shrink-0 cursor-pointer"
+                                />
+                                <span className="font-bold text-slate-800 dark:text-slate-100 truncate flex-1">
+                                  {c.summary}
+                                </span>
+                              </label>
+
+                              {c.primary && (
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-200 text-[10px] font-bold shrink-0">
+                                  Principale
+                                </span>
+                              )}
+                              {isReadOnly && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-[10px] font-bold shrink-0">
+                                  Solo lettura
+                                </span>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenColorPickerCalId((prev) => (prev === c.id ? null : c.id))
+                                }
+                                style={{ backgroundColor: activeColor }}
+                                title={`Scegli colore per "${c.summary}"`}
+                                aria-label={`Scegli colore per ${c.summary}`}
+                                className="w-6 h-6 rounded-md border-2 border-white dark:border-slate-800 shadow-xs ring-1 ring-slate-300 dark:ring-slate-600 cursor-pointer shrink-0"
                               />
-                              <span className="font-bold text-slate-800 dark:text-slate-100 truncate flex-1">
-                                {c.summary}
-                              </span>
-                            </label>
+                            </div>
 
-                            {c.primary && (
-                              <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-200 text-[10px] font-bold shrink-0">
-                                Principale
-                              </span>
+                            {isPickerOpen && (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-200/80 dark:border-slate-700">
+                                {CALENDAR_PRESET_COLORS.map((preset) => (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    onClick={() => handleCalendarColorChange(c.id, preset.hex)}
+                                    style={{ backgroundColor: preset.hex }}
+                                    title={preset.label}
+                                    aria-label={preset.label}
+                                    className={`w-6 h-6 rounded-md border transition cursor-pointer ${
+                                      activeColor.toLowerCase() === preset.hex.toLowerCase()
+                                        ? 'ring-2 ring-slate-900 dark:ring-white scale-110 border-white'
+                                        : 'border-black/15 hover:scale-105'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
                             )}
-                            {isReadOnly && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-[10px] font-bold shrink-0">
-                                Solo lettura
-                              </span>
-                            )}
-
-                            <input
-                              type="color"
-                              value={activeColor}
-                              onChange={(e) => handleCalendarColorChange(c.id, e.target.value)}
-                              title={`Scegli colore per "${c.summary}"`}
-                              aria-label={`Scegli colore per ${c.summary}`}
-                              className="w-6 h-6 p-0.5 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 cursor-pointer shrink-0"
-                            />
                           </div>
                         )
                       })}

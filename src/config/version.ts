@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.3.1'
+export const APP_VERSION = 'v1.4.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.3.1',
+  version: '1.4.0',
   releaseDate: '4 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.4.0',
+    date: '04/12/2026',
+    title: 'Tavolozza Fissa Condivisa Colori Calendari & Sync v2 Azzerato',
+    type: 'minor',
+    changes: [
+      'Sostituita la ruota dei colori di sistema con una tavolozza fissa condivisa da 10 colori vivaci identica su PC e cellulare.',
+      'Azzeramento automatico ai colori standard condivisi (schema v2 in _settings.json) con pulsante "Colori standard" e mappatura unificata tra primary e email calendario.',
+    ],
+  },
   {
     version: '1.3.1',
     date: '04/12/2026',

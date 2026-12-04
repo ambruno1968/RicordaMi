@@ -7,6 +7,13 @@
 
 ---
 
+## [v1.4.0] — 4 Dicembre 2026
+### Tavolozza Fissa Condivisa Colori Calendari & Sync v2 Azzerato
+- **Tavolozza Fissa Condivisa:** 10 colori vivaci identici su PC e smartphone al posto della ruota colori di sistema.
+- **Azzeramento & Colori Standard:** schema `_settings.json` v2 con assegnazione automatica dei colori standard e pulsante **Colori standard** in Impostazioni Google.
+
+---
+
 ## [v1.3.1] — 4 Dicembre 2026
 ### Fix Sincronizzazione Immediata Colori & Calendari Selezionati su Cloud
 - **Migrazione Automatica Preferenze:** al primo avvio con Drive collegato, le scelte già esistenti di calendari e colori vengono caricate automaticamente in `_settings.json`.

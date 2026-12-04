@@ -57,8 +57,8 @@ const STORAGE_KEYS = {
   CALENDAR_ID: 'ricordami_selected_cal_id',
   CALENDAR_NAME: 'ricordami_selected_cal_name',
   VISIBLE_CALENDARS: 'ricordami_visible_cal_ids',
-  CALENDAR_COLORS: 'ricordami_calendar_colors_v1',
-  SETTINGS_UPDATED_AT: 'ricordami_settings_updated_at',
+  CALENDAR_COLORS: 'ricordami_calendar_colors_v2',
+  SETTINGS_UPDATED_AT: 'ricordami_settings_updated_at_v2',
   DRIVE_FOLDER_NAME: 'ricordami_drive_folder_name',
   FOLDER_ID: 'ricordami_resolved_folder_id',
   TASK_FOLDER_ID: 'ricordami_task_folder_id',
@@ -69,6 +69,19 @@ const STORAGE_KEYS = {
   RECENT_EVENTS: 'ricordami_recent_events_v1',
   DELETED_EVENTS: 'ricordami_deleted_events_v1',
 }
+
+export const CALENDAR_PRESET_COLORS = [
+  { id: 'blue', label: 'Blu', hex: '#2563eb' },
+  { id: 'emerald', label: 'Verde', hex: '#16a34a' },
+  { id: 'amber', label: 'Giallo', hex: '#eab308' },
+  { id: 'orange', label: 'Arancio', hex: '#ea580c' },
+  { id: 'violet', label: 'Viola', hex: '#7c3aed' },
+  { id: 'rose', label: 'Rosso', hex: '#dc2626' },
+  { id: 'pink', label: 'Fucsia', hex: '#db2777' },
+  { id: 'teal', label: 'Acquamarina', hex: '#0d9488' },
+  { id: 'indigo', label: 'Indaco', hex: '#4f46e5' },
+  { id: 'slate', label: 'Grigio', hex: '#475569' },
+] as const
 
 function shiftDateOnly(dateStr: string, days: number): string {
   const clean = dateStr.split('T')[0]
@@ -267,12 +280,45 @@ class GoogleClientSide {
     this.pushSettingsToDrive()
   }
 
+  public getStandardColorForIndex(index: number): string {
+    return CALENDAR_PRESET_COLORS[index % CALENDAR_PRESET_COLORS.length].hex
+  }
+
+  public async resetStandardCalendarColors(calendars: GoogleCalendarOption[]): Promise<Record<string, string>> {
+    const map: Record<string, string> = {}
+    const sorted = [...calendars].sort((a, b) => {
+      if (a.primary && !b.primary) return -1
+      if (!a.primary && b.primary) return 1
+      return a.summary.localeCompare(b.summary)
+    })
+    sorted.forEach((c, idx) => {
+      const hex = this.getStandardColorForIndex(idx)
+      map[c.id] = hex
+      if (c.primary) {
+        map['primary'] = hex
+      }
+    })
+    try {
+      localStorage.setItem(STORAGE_KEYS.CALENDAR_COLORS, JSON.stringify(map))
+      localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(Date.now()))
+    } catch {}
+    await this.pushSettingsToDrive()
+    return map
+  }
+
   public getEffectiveCalendarColor(calendarId?: string, googleBackgroundColor?: string): string {
     const overrides = this.getCalendarColorOverrides()
     if (calendarId && overrides[calendarId]) {
       return overrides[calendarId]
     }
-    return googleBackgroundColor || '#2563eb'
+    const primaryUserEmail = this.getUserInfo()?.email
+    if (calendarId === 'primary' && primaryUserEmail && overrides[primaryUserEmail]) {
+      return overrides[primaryUserEmail]
+    }
+    if (calendarId && primaryUserEmail && calendarId === primaryUserEmail && overrides['primary']) {
+      return overrides['primary']
+    }
+    return googleBackgroundColor || CALENDAR_PRESET_COLORS[0].hex
   }
 
   private async restoreSessionFromIndexedDB() {
@@ -2514,7 +2560,7 @@ class GoogleClientSide {
 
   private getLocalSettingsSnapshot() {
     let selectedCalendarId = this.cachedCalendarId || 'primary'
-    let selectedCalendarName = this.getSelectedCalendarName()
+    const selectedCalendarName = this.getSelectedCalendarName()
     let theme: 'light' | 'dark' = 'light'
     let updatedAt = 0
     try {
@@ -2523,6 +2569,7 @@ class GoogleClientSide {
       updatedAt = Number(localStorage.getItem(STORAGE_KEYS.SETTINGS_UPDATED_AT) || 0)
     } catch {}
     return {
+      schemaVersion: 2,
       selectedCalendarId,
       selectedCalendarName,
       visibleCalendarIds: this.getVisibleCalendarIds(),
@@ -2615,7 +2662,15 @@ class GoogleClientSide {
       )
       if (!contentRes.ok) return
       const cloud = await contentRes.json()
+      const cloudSchema = Number(cloud?.schemaVersion || 1)
       const cloudUpdatedAt = Number(cloud?.updatedAt || 0)
+
+      // Se su Drive c'è ancora il vecchio schema v1, azzera e riparti dai colori standard v2
+      if (cloudSchema < 2) {
+        const cals = await this.listUserCalendars()
+        await this.resetStandardCalendarColors(cals)
+        return
+      }
 
       if (cloudUpdatedAt >= local.updatedAt) {
         this.applySettingsSnapshot(cloud)
