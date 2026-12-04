@@ -68,10 +68,15 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
 
   useEffect(() => {
     if (isConnected) {
-      googleClientSide.resolveCalendarId().then((id) => {
-        setSelectedCalId(id)
-        setVisibleCalIds(googleClientSide.getVisibleCalendarIds())
-      })
+      googleClientSide
+        .syncSettingsWithDrive()
+        .then(() => googleClientSide.resolveCalendarId())
+        .then((id) => {
+          setSelectedCalId(id)
+          setVisibleCalIds(googleClientSide.getVisibleCalendarIds())
+          setCalColors(googleClientSide.getCalendarColorOverrides())
+        })
+        .catch(() => {})
       googleClientSide.listUserCalendars().then((cals) => {
         if (cals.length > 0) setUserCalendars(cals)
       })
@@ -100,7 +105,7 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
         ? `${found.summary} (Principale)`
         : found.summary
       : GOOGLE_APP_CONFIG.defaultCalendarName
-    googleClientSide.setSelectedCalendar(calId, label)
+    await googleClientSide.setSelectedCalendar(calId, label)
     setVisibleCalIds(googleClientSide.getVisibleCalendarIds())
     await onRefreshStatus()
     setSyncFeedback({ type: 'ok', text: `Calendario predefinito impostato su "${label}".` })
@@ -119,12 +124,12 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
       nextIds = [...visibleCalIds, calId]
     }
     setVisibleCalIds(nextIds)
-    googleClientSide.setVisibleCalendarIds(nextIds)
+    await googleClientSide.setVisibleCalendarIds(nextIds)
     await onRefreshStatus()
   }
 
   async function handleCalendarColorChange(calId: string, hexColor: string) {
-    googleClientSide.setCalendarColorOverride(calId, hexColor)
+    await googleClientSide.setCalendarColorOverride(calId, hexColor)
     setCalColors(googleClientSide.getCalendarColorOverrides())
     await onRefreshStatus()
   }
@@ -133,7 +138,7 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
     if (userCalendars.length === 0) return
     const allIds = userCalendars.map((c) => c.id)
     setVisibleCalIds(allIds)
-    googleClientSide.setVisibleCalendarIds(allIds)
+    await googleClientSide.setVisibleCalendarIds(allIds)
     await onRefreshStatus()
     setSyncFeedback({
       type: 'ok',

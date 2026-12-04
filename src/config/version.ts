@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.3.0'
+export const APP_VERSION = 'v1.3.1'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.3.0',
+  version: '1.3.1',
   releaseDate: '4 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.3.1',
+    date: '04/12/2026',
+    title: 'Fix Sincronizzazione Immediata Colori & Calendari Selezionati su Cloud',
+    type: 'patch',
+    changes: [
+      'Risolta la mancata creazione iniziale di _settings.json per chi aveva già impostato colori e calendari prima della v1.3.0.',
+      'Attesa effettiva (await) del salvataggio su Drive ad ogni cambio di calendario o colore, con aggiornamento immediato della vista Agenda e del modale Impostazioni.',
+    ],
+  },
   {
     version: '1.3.0',
     date: '04/12/2026',

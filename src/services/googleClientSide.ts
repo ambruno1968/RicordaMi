@@ -181,7 +181,7 @@ class GoogleClientSide {
     }
   }
 
-  public setSelectedCalendar(calendarId: string, summary?: string): void {
+  public async setSelectedCalendar(calendarId: string, summary?: string): Promise<void> {
     const cleanId = calendarId.trim() || 'primary'
     this.cachedCalendarId = cleanId
     try {
@@ -198,7 +198,7 @@ class GoogleClientSide {
       localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(Date.now()))
     } catch {}
     this.persistSessionToIndexedDB()
-    this.pushSettingsToDrive()
+    await this.pushSettingsToDrive()
   }
 
   public isCalendarReadOnly(accessRole?: string): boolean {
@@ -220,7 +220,7 @@ class GoogleClientSide {
     return [fallback]
   }
 
-  public setVisibleCalendarIds(ids: string[]): void {
+  public async setVisibleCalendarIds(ids: string[]): Promise<void> {
     try {
       const clean = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)))
       if (clean.length > 0) {
@@ -231,7 +231,7 @@ class GoogleClientSide {
       }
       localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(Date.now()))
     } catch {}
-    this.pushSettingsToDrive()
+    await this.pushSettingsToDrive()
   }
 
   public getCalendarColorOverrides(): Record<string, string> {
@@ -245,7 +245,7 @@ class GoogleClientSide {
     return {}
   }
 
-  public setCalendarColorOverride(calendarId: string, hexColor: string): void {
+  public async setCalendarColorOverride(calendarId: string, hexColor: string): Promise<void> {
     try {
       const map = this.getCalendarColorOverrides()
       if (hexColor && hexColor.trim()) {
@@ -256,7 +256,7 @@ class GoogleClientSide {
       localStorage.setItem(STORAGE_KEYS.CALENDAR_COLORS, JSON.stringify(map))
       localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(Date.now()))
     } catch {}
-    this.pushSettingsToDrive()
+    await this.pushSettingsToDrive()
   }
 
   public saveThemeSetting(theme: 'light' | 'dark'): void {
@@ -2604,9 +2604,8 @@ class GoogleClientSide {
       const local = this.getLocalSettingsSnapshot()
 
       if (!file?.id) {
-        if (local.updatedAt > 0) {
-          await this.pushSettingsToDrive()
-        }
+        // Primo avvio su Drive: carica comunque le preferenze locali già presenti (es. calendari e colori già configurati)
+        await this.pushSettingsToDrive()
         return
       }
 

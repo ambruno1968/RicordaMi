@@ -272,9 +272,9 @@ export function App() {
     }
 
     // All'accesso o primo avvio di sessione, pulisce la cache completamente in automatico e sincronizza
-    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v1_3_0')
+    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v1_3_1')
     if (!sessionCacheCleared || justConnected) {
-      sessionStorage.setItem('ricordami_cache_cleared_v1_3_0', 'true')
+      sessionStorage.setItem('ricordami_cache_cleared_v1_3_1', 'true')
       loadAllData(justConnected, true)
     } else {
       loadAllData()
@@ -1093,8 +1093,7 @@ export function App() {
           status={googleStatus}
           onClose={() => setIsGoogleSettingsOpen(false)}
           onRefreshStatus={async () => {
-            const updated = await api.getStatus()
-            setGoogleStatus(updated)
+            await loadAllData(false, false)
           }}
         />
       )}

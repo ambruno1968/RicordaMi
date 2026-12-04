@@ -7,6 +7,13 @@
 
 ---
 
+## [v1.3.1] — 4 Dicembre 2026
+### Fix Sincronizzazione Immediata Colori & Calendari Selezionati su Cloud
+- **Migrazione Automatica Preferenze:** al primo avvio con Drive collegato, le scelte già esistenti di calendari e colori vengono caricate automaticamente in `_settings.json`.
+- **Salvataggio & Aggiornamento Immediato:** attesa effettiva del salvataggio su Drive ad ogni modifica di colore o spunta calendario e ricaricamento immediato degli eventi in Agenda.
+
+---
+
 ## [v1.3.0] — 4 Dicembre 2026
 ### Sincronizzazione Unificata Preferenze & Impostazioni su Cloud (_settings.json)
 - **Impostazioni Unificate su Cloud:** salvataggio centralizzato in `_settings.json` dentro `RicordaMi_Archivio` di calendari selezionati, calendario predefinito, colori personalizzati dei calendari e tema chiaro/scuro (con fallback 100% locale quando scollegato).
