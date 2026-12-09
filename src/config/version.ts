@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.4.2'
+export const APP_VERSION = 'v1.4.3'
 
 export interface AppCredits {
   appName: string
@@ -24,8 +24,8 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.4.2',
-  releaseDate: '4 Dicembre 2026',
+  version: '1.4.3',
+  releaseDate: '9 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
   description:
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.4.3',
+    date: '09/12/2026',
+    title: 'Cartella Drive Unica su Tutti i Dispositivi',
+    type: 'patch',
+    changes: [
+      'Rimossa la scelta del nome cartella Google Drive: tutti i dispositivi usano sempre RicordaMi_Archivio.',
+      'Eventuali nomi personalizzati salvati in precedenza vengono azzerati automaticamente.',
+    ],
+  },
   {
     version: '1.4.2',
     date: '04/12/2026',

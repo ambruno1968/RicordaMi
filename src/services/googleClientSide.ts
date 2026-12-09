@@ -168,20 +168,22 @@ class GoogleClientSide {
     } catch {}
   }
 
+  /**
+   * Il nome della cartella Drive è fisso per tutti i dispositivi (non più personalizzabile),
+   * così ogni dispositivo sincronizza sempre sulla stessa cartella.
+   * Eventuali nomi personalizzati salvati in precedenza vengono rimossi.
+   */
   public getDriveFolderName(): string {
     try {
-      const custom = localStorage.getItem(STORAGE_KEYS.DRIVE_FOLDER_NAME)
-      if (custom && custom.trim()) return custom.trim()
+      const legacy = localStorage.getItem(STORAGE_KEYS.DRIVE_FOLDER_NAME)
+      if (legacy !== null) {
+        localStorage.removeItem(STORAGE_KEYS.DRIVE_FOLDER_NAME)
+        if (legacy.trim() !== GOOGLE_APP_CONFIG.defaultDriveFolderName) {
+          this.clearCachedIds()
+        }
+      }
     } catch {}
     return GOOGLE_APP_CONFIG.defaultDriveFolderName
-  }
-
-  public setDriveFolderName(folderName: string): void {
-    const clean = folderName.trim() || GOOGLE_APP_CONFIG.defaultDriveFolderName
-    try {
-      localStorage.setItem(STORAGE_KEYS.DRIVE_FOLDER_NAME, clean)
-    } catch {}
-    this.clearCachedIds()
   }
 
   public getSelectedCalendarName(): string {

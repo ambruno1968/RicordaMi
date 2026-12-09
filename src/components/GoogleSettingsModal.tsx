@@ -45,9 +45,7 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
 
   // Configurazione Client ID OAuth (in attesa delle credenziali ufficiali Google Cloud dell'app o personalizzabile)
   const [customClientId, setCustomClientId] = useState(() => googleClientSide.getCustomClientId())
-  const [driveFolderName, setDriveFolderName] = useState(() =>
-    googleClientSide.getDriveFolderName()
-  )
+  const driveFolderName = googleClientSide.getDriveFolderName()
   const [showCloudConfig, setShowCloudConfig] = useState(
     () => !googleClientSide.hasClientIdConfigured()
   )
@@ -88,7 +86,6 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
   function handleSaveCloudConfig(e: React.FormEvent) {
     e.preventDefault()
     googleClientSide.setCustomClientConfig(customClientId)
-    googleClientSide.setDriveFolderName(driveFolderName)
     setSyncFeedback({
       type: 'ok',
       text: customClientId.trim()
@@ -642,19 +639,6 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
                         value={customClientId}
                         onChange={(e) => setCustomClientId(e.target.value)}
                         placeholder="es. 1234567890-abcdefg.apps.googleusercontent.com"
-                        className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        Nome cartella su Google Drive
-                      </label>
-                      <input
-                        type="text"
-                        value={driveFolderName}
-                        onChange={(e) => setDriveFolderName(e.target.value)}
-                        placeholder="RicordaMi_Archivio"
                         className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400"
                       />
                     </div>
