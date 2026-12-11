@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.7.0'
+export const APP_VERSION = 'v1.7.1'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.7.0',
+  version: '1.7.1',
   releaseDate: '11 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -36,7 +36,16 @@ export const APP_CREDITS: AppCredits = {
 
 export const APP_STORYLOG: StorylogEntry[] = [
   {
-    version: '1.7.0',
+    version: '1.7.1',
+    date: '11/12/2026',
+    title: 'Memoria Locale Ultima Vista Agenda',
+    type: 'patch',
+    changes: [
+      'Memorizzata in locale (localStorage) l\'ultima vista selezionata nell\'Agenda (Giorno, Settimana, Mese o Agenda) per riaprirla automaticamente al successivo accesso.',
+    ],
+  },
+  {
+    version: '1.7.1',
     date: '11/12/2026',
     title: 'Avvio Istantaneo Cache-First & Sync Cloud in Background',
     type: 'minor',

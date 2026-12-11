@@ -56,6 +56,9 @@ interface CalendarViewProps {
 
 type CalendarMode = 'day' | 'month' | 'week' | 'agenda'
 
+const CALENDAR_MODE_STORAGE_KEY = 'ricordami_calendar_mode'
+const VALID_CALENDAR_MODES: CalendarMode[] = ['day', 'month', 'week', 'agenda']
+
 export const CalendarView: React.FC<CalendarViewProps> = ({
   events,
   tasks,
@@ -63,7 +66,21 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onOpenTaskModal,
 }) => {
   const [currentDate, setCurrentDate] = useState<Date>(new Date())
-  const [mode, setMode] = useState<CalendarMode>('month')
+  const [mode, setMode] = useState<CalendarMode>(() => {
+    try {
+      const saved = localStorage.getItem(CALENDAR_MODE_STORAGE_KEY) as CalendarMode | null
+      if (saved && VALID_CALENDAR_MODES.includes(saved)) {
+        return saved
+      }
+    } catch {}
+    return 'month'
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CALENDAR_MODE_STORAGE_KEY, mode)
+    } catch {}
+  }, [mode])
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
   const [categories, setCategories] = useState<AppCategoryItem[]>(categoryService.getCategories())
 
