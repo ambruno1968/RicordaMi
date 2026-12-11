@@ -83,6 +83,25 @@ export const GeminiAssistantModal: React.FC<GeminiAssistantModalProps> = ({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isLoading])
 
+  useEffect(() => {
+    if (!isOpen) return
+    const current = geminiService.getApiKey()
+    setApiKeyInput(current)
+    setShowKeyConfig(!current)
+    if (isGoogleConnected) {
+      googleClientSide
+        .syncSettingsWithDrive()
+        .then(() => {
+          const synced = geminiService.getApiKey()
+          if (synced) {
+            setApiKeyInput(synced)
+            setShowKeyConfig(false)
+          }
+        })
+        .catch(() => {})
+    }
+  }, [isOpen, isGoogleConnected])
+
   if (!isOpen) return null
 
   const todayStr = new Date().toISOString().split('T')[0]
@@ -91,12 +110,12 @@ export const GeminiAssistantModal: React.FC<GeminiAssistantModalProps> = ({
     (t) => !t.completed && (!t.dueDate || t.dueDate <= todayStr)
   ).length
 
-  function handleSaveKey(e: React.FormEvent) {
+  async function handleSaveKey(e: React.FormEvent) {
     e.preventDefault()
     geminiService.setApiKey(apiKeyInput)
-    googleClientSide.saveGeminiApiKeySetting(apiKeyInput)
     setShowKeyConfig(false)
     setErrorMsg(null)
+    await googleClientSide.saveGeminiApiKeySetting(apiKeyInput)
   }
 
   async function sendPrompt(textToSend?: string) {

@@ -2731,7 +2731,7 @@ class GoogleClientSide {
     } catch {}
   }
 
-  public saveGeminiApiKeySetting(key: string): void {
+  public async saveGeminiApiKeySetting(key: string): Promise<void> {
     try {
       const clean = key.trim()
       if (clean) {
@@ -2740,7 +2740,7 @@ class GoogleClientSide {
         localStorage.removeItem('ricordami_gemini_api_key_v1')
       }
       localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(Date.now()))
-      this.pushSettingsToDrive().catch(() => {})
+      await this.pushSettingsToDrive()
     } catch {}
   }
 
@@ -2809,6 +2809,10 @@ class GoogleClientSide {
         const cals = await this.listUserCalendars()
         await this.resetStandardCalendarColors(cals)
         return
+      }
+
+      if (typeof cloud?.geminiApiKey === 'string' && cloud.geminiApiKey.trim() && !local.geminiApiKey) {
+        localStorage.setItem('ricordami_gemini_api_key_v1', cloud.geminiApiKey.trim())
       }
 
       if (cloudUpdatedAt >= local.updatedAt) {
