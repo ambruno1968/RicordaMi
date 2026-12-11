@@ -172,23 +172,74 @@ export function App() {
   // Load Data with Bidirectional Sync and Category / Cache Refresh
   const loadInFlightRef = useRef(false)
 
-  async function loadAllData(showSyncIndicator = false, purgeCache = false) {
+  function enrichAttachmentsWithTaskCategories(
+    fetchedTasks: AppTaskItem[],
+    fetchedAttachments: UploadedAttachment[]
+  ): UploadedAttachment[] {
+    const taskCatByAttId = new Map<string, string[]>()
+    for (const t of fetchedTasks) {
+      const tCats = normalizeTaskCategories(t)
+      if (tCats.length > 0 && Array.isArray(t.attachments)) {
+        for (const att of t.attachments) {
+          if (att?.id && !taskCatByAttId.has(att.id)) {
+            taskCatByAttId.set(att.id, tCats)
+          }
+        }
+      }
+    }
+    return fetchedAttachments.map((att) => {
+      const existingCats = Array.isArray(att.categories) ? att.categories : []
+      if (existingCats.length === 0 && taskCatByAttId.has(att.id)) {
+        const inherited = taskCatByAttId.get(att.id)!
+        return {
+          ...att,
+          categories: inherited,
+          category: inherited.join(','),
+        }
+      }
+      return att
+    })
+  }
+
+  async function hydrateFromLocalCache() {
+    try {
+      const snap = await api.getCachedSnapshot()
+      setGoogleStatus(snap.status)
+      setEvents(snap.events)
+      setTasks(snap.tasks)
+      setNotes(snap.notes)
+      setDiaryEntries(snap.diaryEntries)
+      setAttachments(enrichAttachmentsWithTaskCategories(snap.tasks, snap.attachments))
+    } catch (err) {
+      console.warn('Errore idratazione cache locale:', err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function loadAllData(showSyncIndicator = false, purgeCache = false, showSpinner = showSyncIndicator) {
     // Evita sincronizzazioni sovrapposte (risposte fuori ordine che sovrascrivono dati più recenti)
     if (loadInFlightRef.current && !showSyncIndicator) return
     loadInFlightRef.current = true
-    if (showSyncIndicator) setIsSyncing(true)
+    if (showSpinner) setIsSyncing(true)
     try {
-      if (purgeCache || showSyncIndicator) {
+      if (purgeCache) {
         await clearAppCaches()
-        if (googleClientSide.isConnected()) {
-          await googleClientSide.syncSettingsWithDrive()
-          setIsDark(localStorage.getItem('ricordami_theme') === 'dark')
-        }
-        await categoryService.syncWithDrive()
-      } else if (googleClientSide.isConnected()) {
-        await googleClientSide.syncSettingsWithDrive()
-        setIsDark(localStorage.getItem('ricordami_theme') === 'dark')
       }
+
+      const settingsSyncPromise = googleClientSide.isConnected()
+        ? googleClientSide
+            .syncSettingsWithDrive()
+            .then(() => {
+              setIsDark(localStorage.getItem('ricordami_theme') === 'dark')
+            })
+            .catch(() => {})
+        : Promise.resolve()
+
+      const categoriesSyncPromise =
+        purgeCache || showSyncIndicator || googleClientSide.isConnected()
+          ? categoryService.syncWithDrive().catch(() => {})
+          : Promise.resolve()
 
       const [status, fetchedEvents, fetchedTasks, fetchedNotes, fetchedDiary, fetchedAttachments] = await Promise.all([
         api.getStatus(),
@@ -197,44 +248,16 @@ export function App() {
         api.getNotes(),
         api.getDiaryEntries(),
         api.getAttachments(),
+        settingsSyncPromise,
+        categoriesSyncPromise,
       ])
-
-      // Se non avevamo ancora sincronizzato le categorie (es. sync automatico normale), sincronizzale in background se connesso
-      if (!purgeCache && !showSyncIndicator && status.isGoogleConfigured) {
-        categoryService.syncWithDrive().catch(() => {})
-      }
 
       setGoogleStatus(status)
       setEvents(fetchedEvents)
       setTasks(fetchedTasks)
       setNotes(fetchedNotes)
       setDiaryEntries(fetchedDiary)
-
-      // Eredita la categoria dal task associato se l'allegato non ha ancora categorie assegnate
-      const taskCatByAttId = new Map<string, string[]>()
-      for (const t of fetchedTasks) {
-        const tCats = normalizeTaskCategories(t)
-        if (tCats.length > 0 && Array.isArray(t.attachments)) {
-          for (const att of t.attachments) {
-            if (att?.id && !taskCatByAttId.has(att.id)) {
-              taskCatByAttId.set(att.id, tCats)
-            }
-          }
-        }
-      }
-      const syncedAttachments = fetchedAttachments.map((att) => {
-        const existingCats = Array.isArray(att.categories) ? att.categories : []
-        if (existingCats.length === 0 && taskCatByAttId.has(att.id)) {
-          const inherited = taskCatByAttId.get(att.id)!
-          return {
-            ...att,
-            categories: inherited,
-            category: inherited.join(','),
-          }
-        }
-        return att
-      })
-      setAttachments(syncedAttachments)
+      setAttachments(enrichAttachmentsWithTaskCategories(fetchedTasks, fetchedAttachments))
 
       // Check upcoming event & task reminders
       notificationService.checkReminders(fetchedEvents, fetchedTasks)
@@ -267,7 +290,7 @@ export function App() {
     } finally {
       loadInFlightRef.current = false
       setLoading(false)
-      if (showSyncIndicator) setIsSyncing(false)
+      if (showSpinner) setIsSyncing(false)
     }
   }
 
@@ -280,14 +303,10 @@ export function App() {
       window.history.replaceState({}, '', window.location.pathname)
     }
 
-    // All'accesso o primo avvio di sessione, pulisce la cache completamente in automatico e sincronizza
-    const sessionCacheCleared = sessionStorage.getItem('ricordami_cache_cleared_v1_4_1')
-    if (!sessionCacheCleared || justConnected) {
-      sessionStorage.setItem('ricordami_cache_cleared_v1_4_1', 'true')
-      loadAllData(justConnected, true)
-    } else {
-      loadAllData()
-    }
+    // Avvio istantaneo cache-first (IndexedDB) + sincronizzazione cloud in background
+    hydrateFromLocalCache().then(() => {
+      loadAllData(justConnected, justConnected, true)
+    })
 
     // Sincronizzazione automatica rapida "quasi-push" per Calendari e Task (ogni 12s a scheda visibile + focus immediato)
     let lastAutoRefresh = Date.now()

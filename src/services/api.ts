@@ -164,6 +164,65 @@ function unmarkAttachmentAsDeleted(id: string) {
 }
 
 export const api = {
+  /**
+   * Restituisce istantaneamente lo stato e i dati dalla cache locale (IndexedDB + localStorage)
+   * senza attendere alcuna chiamata di rete, per un avvio immediato dell'app.
+   */
+  async getCachedSnapshot(): Promise<{
+    status: GoogleStatus
+    events: AppCalendarEvent[]
+    tasks: AppTaskItem[]
+    notes: AppNoteItem[]
+    diaryEntries: AppDiaryEntry[]
+    attachments: UploadedAttachment[]
+  }> {
+    const isConnected = googleClientSide.isConnected()
+    const user = isConnected ? googleClientSide.getUserInfo() : null
+    const status: GoogleStatus = isConnected
+      ? {
+          isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
+          isGoogleConfigured: true,
+          authType: 'oauth2',
+          credentialType: 'oauth_client',
+          calendarId: user?.email || 'primary',
+          resolvedCalendar: googleClientSide.getSelectedCalendarName(),
+          driveFolderId: googleClientSide.getDriveFolderName(),
+          serviceAccountConfigured: false,
+          oauthConnected: true,
+          userInfo: user,
+        }
+      : {
+          isOnline: typeof navigator !== 'undefined' ? navigator.onLine : false,
+          isGoogleConfigured: false,
+          calendarId: null,
+          resolvedCalendar: null,
+          driveFolderId: googleClientSide.getDriveFolderName(),
+          serviceAccountConfigured: false,
+          oauthConnected: false,
+          userInfo: null,
+        }
+
+    const deletedTaskIds = getDeletedTaskIds()
+    const deletedAttachmentIds = getDeletedAttachmentIds()
+
+    const [events, rawTasks, notes, diaryEntries, rawAttachments] = await Promise.all([
+      localDB.getAllEvents().catch(() => [] as AppCalendarEvent[]),
+      localDB.getAllTasks().catch(() => [] as AppTaskItem[]),
+      localDB.getAllNotes().catch(() => [] as AppNoteItem[]),
+      localDB.getAllDiaryEntries().catch(() => [] as AppDiaryEntry[]),
+      localDB.getAllAttachments().catch(() => [] as UploadedAttachment[]),
+    ])
+
+    return {
+      status,
+      events,
+      tasks: rawTasks.filter((t) => !deletedTaskIds.has(t.id)),
+      notes,
+      diaryEntries,
+      attachments: rawAttachments.filter((f) => isRealAttachment(f) && !deletedAttachmentIds.has(f.id)),
+    }
+  },
+
   // Check Google status (Direct Client-Side or Backend Fallback)
   async getStatus(): Promise<GoogleStatus> {
     // 1. Direct Client-Side GIS Check (Primary for PWA / GitHub Pages)
