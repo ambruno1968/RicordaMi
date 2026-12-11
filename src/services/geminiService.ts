@@ -2,6 +2,58 @@ import type { AppCalendarEvent } from '../types/event.ts'
 import type { AppTaskItem, TaskPriority } from '../types/task.ts'
 
 const GEMINI_KEY_STORAGE = 'ricordami_gemini_api_key_v1'
+let cachedModelsForKey: { key: string; models: string[] } | null = null
+
+const FALLBACK_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
+  'gemini-1.5-flash',
+  'gemini-1.5-flash-latest',
+  'gemini-1.5-pro',
+]
+
+async function resolveAvailableModels(apiKey: string): Promise<string[]> {
+  if (cachedModelsForKey && cachedModelsForKey.key === apiKey && cachedModelsForKey.models.length > 0) {
+    return cachedModelsForKey.models
+  }
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+    )
+    if (res.ok) {
+      const data = await res.json()
+      const items: any[] = Array.isArray(data?.models) ? data.models : []
+      const supported = items
+        .filter(
+          (m) =>
+            typeof m?.name === 'string' &&
+            m.name.includes('gemini') &&
+            Array.isArray(m.supportedGenerationMethods) &&
+            m.supportedGenerationMethods.includes('generateContent') &&
+            !m.name.includes('embedding') &&
+            !m.name.includes('imagen') &&
+            !m.name.includes('veo') &&
+            !m.name.includes('tts')
+        )
+        .map((m) => m.name.replace(/^models\//, ''))
+
+      if (supported.length > 0) {
+        const prioritized = [
+          ...supported.filter((n) => n.includes('2.5-flash') && !n.includes('preview') && !n.includes('image')),
+          ...supported.filter((n) => n.includes('2.0-flash') && !n.includes('image')),
+          ...supported.filter((n) => n.includes('flash') && !n.includes('image')),
+          ...supported,
+        ]
+        const unique = Array.from(new Set(prioritized))
+        cachedModelsForKey = { key: apiKey, models: unique }
+        return unique
+      }
+    }
+  } catch {}
+  return FALLBACK_MODELS
+}
 
 export interface GeminiAction {
   type: 'create_event' | 'create_task' | 'complete_task'
@@ -140,7 +192,7 @@ Regole:
       },
     ]
 
-    const models = ['gemini-2.5-flash', 'gemini-2.0-flash']
+    const models = await resolveAvailableModels(apiKey)
     let lastErr = 'Errore richiesta Gemini'
 
     for (const model of models) {
@@ -159,7 +211,8 @@ Regole:
       })
 
       if (res.status === 404) {
-        lastErr = `Modello ${model} non disponibile`
+        const errData = await res.json().catch(() => ({}))
+        lastErr = errData?.error?.message || `Modello ${model} non disponibile`
         continue
       }
 
