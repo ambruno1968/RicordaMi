@@ -51,7 +51,11 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
   )
 
   // Calendari personali e condivisi dell'utente collegato
-  const [userCalendars, setUserCalendars] = useState<GoogleCalendarOption[]>([])
+  const [userCalendars, setUserCalendars] = useState<GoogleCalendarOption[]>(() =>
+    googleClientSide.getCachedUserCalendars()
+  )
+  const [isLoadingCalendars, setIsLoadingCalendars] = useState(false)
+  const [calendarLoadError, setCalendarLoadError] = useState<string | null>(null)
   const [selectedCalId, setSelectedCalId] = useState<string>('primary')
   const [visibleCalIds, setVisibleCalIds] = useState<string[]>(() =>
     googleClientSide.getVisibleCalendarIds()
@@ -66,6 +70,24 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
   const hasClientId = googleClientSide.hasClientIdConfigured()
   const accountEmail = userInfo?.email || (isConnected ? 'Account Google collegato' : 'Nessun account collegato')
 
+  async function loadCalendarsList() {
+    setIsLoadingCalendars(true)
+    setCalendarLoadError(null)
+    try {
+      const cals = await googleClientSide.listUserCalendars()
+      if (cals.length > 0) {
+        setUserCalendars(cals)
+      }
+      if (googleClientSide.lastCalendarListError) {
+        setCalendarLoadError(googleClientSide.lastCalendarListError)
+      }
+    } catch {
+      setCalendarLoadError('Impossibile caricare la lista dei calendari.')
+    } finally {
+      setIsLoadingCalendars(false)
+    }
+  }
+
   useEffect(() => {
     if (isConnected) {
       googleClientSide
@@ -77,9 +99,7 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
           setCalColors(googleClientSide.getCalendarColorOverrides())
         })
         .catch(() => {})
-      googleClientSide.listUserCalendars().then((cals) => {
-        if (cals.length > 0) setUserCalendars(cals)
-      })
+      loadCalendarsList()
     }
   }, [isConnected])
 
@@ -442,8 +462,8 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
                   </div>
                 </div>
 
-                {/* Selezione Multipla Calendari Visualizzati (inclusi condivisi in sola lettura) */}
-                {isConnected && userCalendars.length > 0 && (
+                {/* Selezione Multipla Calendari Visualizzati (sempre visibile se collegato, anche su PC) */}
+                {isConnected && (
                   <div className="mt-3 bg-white/90 dark:bg-slate-800/80 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -454,27 +474,71 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
                           Spunta tutti i calendari che vuoi vedere in Agenda, compresi quelli condivisi in sola lettura.
                         </p>
                       </div>
-                      {userCalendars.length > 1 && (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={handleResetStandardColors}
-                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-bold transition cursor-pointer"
-                            title="Assegna i colori standard condivisi e azzera quelli precedenti"
-                          >
-                            Colori standard
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleSelectAllVisibleCalendars}
-                            className="px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 dark:bg-sky-900/60 text-sky-900 dark:text-sky-100 text-xs font-bold transition cursor-pointer"
-                          >
-                            Attiva tutti
-                          </button>
-                        </div>
-                      )}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={loadCalendarsList}
+                          disabled={isLoadingCalendars}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-bold transition cursor-pointer flex items-center gap-1 disabled:opacity-50"
+                          title="Aggiorna la lista dei calendari dal tuo account Google"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${isLoadingCalendars ? 'animate-spin' : ''}`} />
+                          <span>Aggiorna</span>
+                        </button>
+                        {userCalendars.length > 1 && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={handleResetStandardColors}
+                              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-bold transition cursor-pointer"
+                              title="Assegna i colori standard condivisi e azzera quelli precedenti"
+                            >
+                              Colori standard
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleSelectAllVisibleCalendars}
+                              className="px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 dark:bg-sky-900/60 text-sky-900 dark:text-sky-100 text-xs font-bold transition cursor-pointer"
+                            >
+                              Attiva tutti
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
 
+                    {calendarLoadError && (
+                      <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+                        <span>{calendarLoadError}</span>
+                        <button
+                          type="button"
+                          onClick={handleGoogleLogin}
+                          disabled={isLoggingIn}
+                          className="px-2.5 py-1 rounded-lg bg-amber-200/80 hover:bg-amber-300/80 dark:bg-amber-800 text-amber-950 dark:text-white font-bold cursor-pointer"
+                        >
+                          Rinnova accesso Google
+                        </button>
+                      </div>
+                    )}
+
+                    {isLoadingCalendars && userCalendars.length === 0 ? (
+                      <div className="py-4 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2">
+                        <RefreshCw className="w-4 h-4 animate-spin text-sky-600" />
+                        <span>Caricamento calendari Google in corso...</span>
+                      </div>
+                    ) : userCalendars.length === 0 ? (
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                        <span>Nessun calendario caricato. Clicca su &quot;Rinnova accesso Google&quot; per autorizzare la lettura dei calendari su questo PC.</span>
+                        <button
+                          type="button"
+                          onClick={handleGoogleLogin}
+                          disabled={isLoggingIn}
+                          className="px-3 py-1.5 rounded-lg bg-sky-200 hover:bg-sky-300 dark:bg-sky-800 text-sky-950 dark:text-white font-bold cursor-pointer"
+                        >
+                          Rinnova accesso Google
+                        </button>
+                      </div>
+                    ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
                       {userCalendars.map((c) => {
                         const checked = visibleCalIds.includes(c.id)
@@ -552,6 +616,7 @@ export const GoogleSettingsModal: React.FC<GoogleSettingsModalProps> = ({
                         )
                       })}
                     </div>
+                    )}
                   </div>
                 )}
               </div>

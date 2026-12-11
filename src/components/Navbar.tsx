@@ -15,6 +15,7 @@ import {
   StickyNote,
   BookHeart,
   Search,
+  Sparkles,
 } from 'lucide-react'
 import type { GoogleStatus } from '../services/api.ts'
 
@@ -41,6 +42,7 @@ interface NavbarProps {
   tomorrowDeadlinesCount?: number
   onOpenAbout?: (initialTab?: AboutTabType) => void
   onOpenSearch?: (initialQuery?: string) => void
+  onOpenGemini?: () => void
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -62,6 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   tomorrowDeadlinesCount = 0,
   onOpenAbout,
   onOpenSearch,
+  onOpenGemini,
 }) => {
   const [isAboutOpen, setIsAboutOpen] = useState(false)
   const [aboutInitialTab, setAboutInitialTab] = useState<AboutTabType>('wiki')
@@ -187,6 +190,20 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Right Action buttons */}
           <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
+            {/* Gemini AI Assistant Button (Any.do Style) */}
+            {onOpenGemini && (
+              <button
+                type="button"
+                onClick={onOpenGemini}
+                className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-2 rounded-2xl border border-indigo-200 dark:border-indigo-700 bg-gradient-to-r from-indigo-50 to-violet-50 dark:from-indigo-950/60 dark:to-violet-950/60 hover:from-indigo-100 hover:to-violet-100 text-indigo-900 dark:text-indigo-100 text-xs sm:text-sm font-extrabold transition cursor-pointer shadow-2xs"
+                title="Assistente Gemini AI (Stile Any.do)"
+                aria-label="Assistente Gemini AI"
+              >
+                <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-300 shrink-0" />
+                <span className="hidden md:inline">Gemini AI</span>
+              </button>
+            )}
+
             {/* Barra di ricerca veloce sempre visibile */}
             {onOpenSearch && (
               <button

@@ -509,6 +509,18 @@ export const api = {
             }
           }
 
+          // Sincronizzazione bidirezionale con Google Tasks (per integrazione Gemini / Any.do)
+          try {
+            const gSync = await googleClientSide.syncGoogleTasks(merged)
+            if (gSync.changed) {
+              await googleClientSide.saveDriveTasks(gSync.tasks).catch(() => {})
+              await localDB.saveTasks(gSync.tasks)
+              return gSync.tasks
+            }
+          } catch (gErr) {
+            console.warn('[Google Tasks] Sync non riuscita, uso task Drive:', gErr)
+          }
+
           await localDB.saveTasks(merged)
           return merged
         }
@@ -542,7 +554,7 @@ export const api = {
   },
 
   async createTask(taskData: AppTaskItem): Promise<AppTaskItem> {
-    const finalTask = {
+    let finalTask = {
       ...taskData,
       id: taskData.id || `task_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
       createdAt: taskData.createdAt || new Date().toISOString(),
@@ -555,6 +567,8 @@ export const api = {
 
     if (googleClientSide.isConnected()) {
       try {
+        finalTask = await googleClientSide.upsertGoogleTask(finalTask)
+        await localDB.saveTask(finalTask)
         await googleClientSide.saveDriveTask(finalTask)
         unmarkTaskAsPendingSync(finalTask.id)
       } catch (err) {
@@ -575,7 +589,7 @@ export const api = {
   },
 
   async saveTask(task: AppTaskItem): Promise<AppTaskItem> {
-    const finalTask = { ...task, updatedAt: new Date().toISOString() }
+    let finalTask = { ...task, updatedAt: new Date().toISOString() }
 
     unmarkTaskAsDeleted(finalTask.id)
     markTaskAsPendingSync(finalTask.id)
@@ -583,6 +597,8 @@ export const api = {
 
     if (googleClientSide.isConnected()) {
       try {
+        finalTask = await googleClientSide.upsertGoogleTask(finalTask)
+        await localDB.saveTask(finalTask)
         await googleClientSide.saveDriveTask(finalTask)
         unmarkTaskAsPendingSync(finalTask.id)
       } catch (err) {
@@ -606,10 +622,14 @@ export const api = {
     unmarkTaskAsPendingSync(taskId)
     markTaskAsDeleted(taskId)
 
-    // Recupera il task per eliminare fisicamente gli eventuali allegati collegati
+    // Recupera il task per eliminare fisicamente gli eventuali allegati collegati e Google Task
+    let targetGoogleTaskId: string | undefined
+    let targetGoogleTaskListId: string | undefined
     try {
       const all = await localDB.getAllTasks()
       const target = all.find((t) => t.id === taskId)
+      targetGoogleTaskId = target?.googleTaskId
+      targetGoogleTaskListId = target?.googleTaskListId
       if (target?.attachments && target.attachments.length > 0) {
         for (const att of target.attachments) {
           if (att?.id) {
@@ -627,6 +647,9 @@ export const api = {
 
     if (googleClientSide.isConnected()) {
       try {
+        if (targetGoogleTaskId) {
+          await googleClientSide.deleteGoogleTask(targetGoogleTaskId, targetGoogleTaskListId || '@default')
+        }
         const ok = await googleClientSide.deleteDriveTask(taskId)
         if (ok) {
           unmarkTaskAsDeleted(taskId)

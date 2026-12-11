@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.4.3'
+export const APP_VERSION = 'v1.5.0'
 
 export interface AppCredits {
   appName: string
@@ -24,8 +24,8 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.4.3',
-  releaseDate: '9 Dicembre 2026',
+  version: '1.5.0',
+  releaseDate: '11 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
   description:
@@ -35,6 +35,18 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.5.0',
+    date: '11/12/2026',
+    title: 'Assistente Gemini AI, Sync Google Tasks & Stile Any.do',
+    type: 'minor',
+    changes: [
+      'Aggiunto Assistente AI Gemini integrato (stile Any.do) con comandi in linguaggio naturale, input vocale e creazione rapida di eventi e attività.',
+      'Sincronizzazione bidirezionale con Google Tasks (@default) per condividere attività e promemoria con l\'app Gemini del proprio account Google.',
+      'Risolta la selezione dei calendari su PC (cache locale calendari e avviso con rinnovo sessione se il token è scaduto).',
+      'Aggiunti filtri rapidi temporali in stile Any.do (Oggi, Domani, Prossimi 7 giorni, Senza scadenza) nella vista Task.',
+    ],
+  },
   {
     version: '1.4.3',
     date: '09/12/2026',

@@ -25,6 +25,7 @@ interface TaskListViewProps {
   onPreviewAttachment: (att: EventAttachment) => void
   onCreateCalendarEvent: (task: AppTaskItem) => void
   onQuickAddTask: (title: string) => void
+  onOpenGemini?: () => void
 }
 
 export const TaskListView: React.FC<TaskListViewProps> = ({
@@ -34,8 +35,10 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   onPreviewAttachment,
   onCreateCalendarEvent,
   onQuickAddTask,
+  onOpenGemini,
 }) => {
   const [filterStatus, setFilterStatus] = useState<'all' | 'todo' | 'completed'>('todo')
+  const [filterTime, setFilterTime] = useState<'all' | 'today' | 'tomorrow' | 'week' | 'nodate'>('all')
   const [filterPriority, setFilterPriority] = useState<string>('all')
   const [filterCategory, setFilterCategory] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState('')
@@ -65,11 +68,26 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
     setQuickTitle('')
   }
 
+  const todayStr = new Date().toISOString().split('T')[0]
+  const tomorrowDt = new Date()
+  tomorrowDt.setDate(tomorrowDt.getDate() + 1)
+  const tomorrowStr = tomorrowDt.toISOString().split('T')[0]
+  const weekDt = new Date()
+  weekDt.setDate(weekDt.getDate() + 7)
+  const weekStr = weekDt.toISOString().split('T')[0]
+
   // Filter tasks
   const filteredTasks = tasks.filter((t) => {
     if (filterStatus === 'todo' && t.completed) return false
     if (filterStatus === 'completed' && !t.completed) return false
     if (filterPriority !== 'all' && t.priority !== filterPriority) return false
+    if (filterTime !== 'all') {
+      const d = t.dueDate ? t.dueDate.split('T')[0] : ''
+      if (filterTime === 'today' && (!d || d > todayStr)) return false
+      if (filterTime === 'tomorrow' && d !== tomorrowStr) return false
+      if (filterTime === 'week' && (!d || d > weekStr)) return false
+      if (filterTime === 'nodate' && Boolean(d)) return false
+    }
     if (filterCategory !== 'all') {
       const taskCats = normalizeCategories(t)
       if (filterCategory === 'none') {
@@ -109,13 +127,25 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
             </p>
           </div>
 
-          <button
-            onClick={() => onOpenTaskModal()}
-            className="flex items-center justify-center space-x-2 px-5 py-3 bg-[#c8eedd] hover:bg-[#b5e6d0] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-emerald-950 dark:text-white border border-emerald-300 dark:border-emerald-600 rounded-2xl font-extrabold text-sm sm:text-base shadow-xs transition shrink-0 cursor-pointer"
-          >
-            <Plus className="w-5 h-5 text-emerald-800 dark:text-white" />
-            <span>Nuova Attività</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {onOpenGemini && (
+              <button
+                type="button"
+                onClick={onOpenGemini}
+                className="flex items-center justify-center space-x-1.5 px-4 py-3 bg-indigo-500 hover:bg-indigo-400 text-white rounded-2xl font-extrabold text-sm shadow-xs transition cursor-pointer border border-indigo-400"
+              >
+                <Sparkles className="w-4 h-4 text-amber-200" />
+                <span>Chiedi a Gemini</span>
+              </button>
+            )}
+            <button
+              onClick={() => onOpenTaskModal()}
+              className="flex items-center justify-center space-x-2 px-5 py-3 bg-[#c8eedd] hover:bg-[#b5e6d0] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-emerald-950 dark:text-white border border-emerald-300 dark:border-emerald-600 rounded-2xl font-extrabold text-sm sm:text-base shadow-xs transition shrink-0 cursor-pointer"
+            >
+              <Plus className="w-5 h-5 text-emerald-800 dark:text-white" />
+              <span>Nuova Attività</span>
+            </button>
+          </div>
         </div>
 
         {/* Quick Add Bar */}
@@ -215,6 +245,32 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
             />
           </div>
         </div>
+      </div>
+
+      {/* Any.do Style Smart Time Pills */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        {(
+          [
+            { id: 'all', label: 'Tutte le date' },
+            { id: 'today', label: 'Oggi' },
+            { id: 'tomorrow', label: 'Domani' },
+            { id: 'week', label: 'Prossimi 7 giorni' },
+            { id: 'nodate', label: 'Senza scadenza' },
+          ] as const
+        ).map((pill) => (
+          <button
+            key={pill.id}
+            type="button"
+            onClick={() => setFilterTime(pill.id)}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition cursor-pointer border ${
+              filterTime === pill.id
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                : 'bg-white/90 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-300'
+            }`}
+          >
+            {pill.label}
+          </button>
+        ))}
       </div>
 
       {/* Task Cards List */}

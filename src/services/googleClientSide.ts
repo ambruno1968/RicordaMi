@@ -39,6 +39,7 @@ export const GOOGLE_APP_CONFIG = {
   scopes: [
     'https://www.googleapis.com/auth/calendar',
     'https://www.googleapis.com/auth/calendar.events',
+    'https://www.googleapis.com/auth/tasks',
     'https://www.googleapis.com/auth/drive.file',
     'https://www.googleapis.com/auth/userinfo.email',
     'https://www.googleapis.com/auth/userinfo.profile',
@@ -68,6 +69,7 @@ const STORAGE_KEYS = {
   DIARY_FOLDER_ID: 'ricordami_diary_folder_id',
   RECENT_EVENTS: 'ricordami_recent_events_v1',
   DELETED_EVENTS: 'ricordami_deleted_events_v1',
+  USER_CALENDARS_CACHE: 'ricordami_user_calendars_cache_v1',
 }
 
 export const CALENDAR_PRESET_COLORS = [
@@ -110,6 +112,8 @@ class GoogleClientSide {
   private saveCategoriesMutex: Promise<void> = Promise.resolve()
   private saveSettingsMutex: Promise<void> = Promise.resolve()
   public lastAuthError: boolean = false
+  public lastCalendarListError: string | null = null
+  public lastTasksScopeMissing: boolean = false
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -120,6 +124,13 @@ class GoogleClientSide {
       this.cachedVoiceFolderId = localStorage.getItem(STORAGE_KEYS.VOICE_FOLDER_ID)
       this.cachedNotesFolderId = localStorage.getItem(STORAGE_KEYS.NOTES_FOLDER_ID)
       this.cachedDiaryFolderId = localStorage.getItem(STORAGE_KEYS.DIARY_FOLDER_ID)
+      try {
+        const cachedCals = localStorage.getItem(STORAGE_KEYS.USER_CALENDARS_CACHE)
+        if (cachedCals) {
+          const parsed = JSON.parse(cachedCals)
+          if (Array.isArray(parsed)) this.cachedUserCalendars = parsed
+        }
+      } catch {}
 
       this.restoreSessionFromIndexedDB()
       this.setupLifecycleListeners()
@@ -961,12 +972,23 @@ class GoogleClientSide {
   // GOOGLE CALENDAR DIRECT INTEGRATION
   // ==========================================
 
+  public getCachedUserCalendars(): GoogleCalendarOption[] {
+    return this.cachedUserCalendars
+  }
+
   public async listUserCalendars(): Promise<GoogleCalendarOption[]> {
     try {
+      this.lastCalendarListError = null
       const res = await this.fetchWithAuth(
         'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=100'
       )
-      if (!res.ok) return []
+      if (!res.ok) {
+        this.lastCalendarListError =
+          res.status === 401 || res.status === 403
+            ? 'Sessione Google scaduta o permessi calendario insufficienti.'
+            : `Errore caricamento calendari (${res.status}).`
+        return this.cachedUserCalendars.length > 0 ? this.cachedUserCalendars : []
+      }
       const data = await res.json()
       const items: any[] = data.items || []
       const mapped = items
@@ -979,9 +1001,13 @@ class GoogleClientSide {
           backgroundColor: c.backgroundColor,
         }))
       this.cachedUserCalendars = mapped
+      try {
+        localStorage.setItem(STORAGE_KEYS.USER_CALENDARS_CACHE, JSON.stringify(mapped))
+      } catch {}
       return mapped
     } catch {
-      return []
+      this.lastCalendarListError = 'Impossibile contattare Google Calendar. Verifica la connessione.'
+      return this.cachedUserCalendars.length > 0 ? this.cachedUserCalendars : []
     }
   }
 
@@ -2773,6 +2799,194 @@ class GoogleClientSide {
       }
     } catch (e) {
       console.warn('[Google Drive Settings] Errore sync _settings.json:', e)
+    }
+  }
+
+  // ==========================================
+  // GOOGLE TASKS API v1 (per integrazione Gemini Account / Any.do)
+  // ==========================================
+
+  private toGoogleTaskDue(dueDate?: string): string | undefined {
+    if (!dueDate) return undefined
+    const clean = dueDate.split('T')[0]
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return undefined
+    return `${clean}T00:00:00.000Z`
+  }
+
+  public async upsertGoogleTask(task: AppTaskItem): Promise<AppTaskItem> {
+    if (!this.isConnected()) return task
+    const listId = task.googleTaskListId || '@default'
+    const payload: Record<string, any> = {
+      title: task.title || 'Attività',
+      notes: task.description || '',
+      status: task.completed ? 'completed' : 'needsAction',
+    }
+    const dueIso = this.toGoogleTaskDue(task.dueDate)
+    if (dueIso) payload.due = dueIso
+
+    try {
+      if (task.googleTaskId) {
+        const res = await this.fetchWithAuth(
+          `https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(task.googleTaskId)}`,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }
+        )
+        if (res.status === 403) {
+          this.lastTasksScopeMissing = true
+          return task
+        }
+        if (res.ok) {
+          this.lastTasksScopeMissing = false
+          const updated = await res.json()
+          return { ...task, googleTaskId: updated.id || task.googleTaskId, googleTaskListId: listId }
+        }
+      }
+
+      const res = await this.fetchWithAuth(
+        `https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId)}/tasks`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      )
+      if (res.status === 403) {
+        this.lastTasksScopeMissing = true
+        return task
+      }
+      if (res.ok) {
+        this.lastTasksScopeMissing = false
+        const created = await res.json()
+        return { ...task, googleTaskId: created.id, googleTaskListId: listId }
+      }
+    } catch (e) {
+      console.warn('[Google Tasks] Errore upsertGoogleTask:', e)
+    }
+    return task
+  }
+
+  public async deleteGoogleTask(googleTaskId?: string, listId: string = '@default'): Promise<void> {
+    if (!this.isConnected() || !googleTaskId) return
+    try {
+      const res = await this.fetchWithAuth(
+        `https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(googleTaskId)}`,
+        { method: 'DELETE' }
+      )
+      if (res.status === 403) {
+        this.lastTasksScopeMissing = true
+      }
+    } catch (e) {
+      console.warn('[Google Tasks] Errore deleteGoogleTask:', e)
+    }
+  }
+
+  public async syncGoogleTasks(
+    currentTasks: AppTaskItem[]
+  ): Promise<{ tasks: AppTaskItem[]; changed: boolean; scopeMissing: boolean }> {
+    if (!this.isConnected()) {
+      return { tasks: currentTasks, changed: false, scopeMissing: false }
+    }
+    try {
+      const res = await this.fetchWithAuth(
+        'https://tasks.googleapis.com/tasks/v1/lists/@default/tasks?showCompleted=true&showHidden=true&maxResults=100',
+        { cache: 'no-store' }
+      )
+      if (res.status === 403 || res.status === 401) {
+        if (res.status === 403) this.lastTasksScopeMissing = true
+        return { tasks: currentTasks, changed: false, scopeMissing: res.status === 403 }
+      }
+      if (!res.ok) {
+        return { tasks: currentTasks, changed: false, scopeMissing: false }
+      }
+
+      this.lastTasksScopeMissing = false
+      const data = await res.json()
+      const remoteItems: any[] = Array.isArray(data?.items) ? data.items : []
+      const remoteById = new Map<string, any>()
+      for (const item of remoteItems) {
+        if (item?.id && item?.title && !item?.deleted) {
+          remoteById.set(item.id, item)
+        }
+      }
+
+      let changed = false
+      const nextTasks: AppTaskItem[] = []
+      const matchedRemoteIds = new Set<string>()
+
+      for (const t of currentTasks) {
+        if (t.googleTaskId && remoteById.has(t.googleTaskId)) {
+          const g = remoteById.get(t.googleTaskId)
+          matchedRemoteIds.add(g.id)
+          const gCompleted = g.status === 'completed'
+          const gDue = typeof g.due === 'string' ? g.due.slice(0, 10) : undefined
+          const gUpdated = g.updated || ''
+          const tUpdated = t.updatedAt || t.createdAt || ''
+
+          if (gUpdated > tUpdated && (g.title !== t.title || gCompleted !== t.completed || (g.notes || '') !== (t.description || '') || gDue !== t.dueDate)) {
+            changed = true
+            nextTasks.push({
+              ...t,
+              title: g.title || t.title,
+              description: g.notes ?? t.description,
+              completed: gCompleted,
+              dueDate: gDue ?? t.dueDate,
+              updatedAt: gUpdated || new Date().toISOString(),
+            })
+          } else if (tUpdated > gUpdated && (g.title !== t.title || gCompleted !== t.completed || (g.notes || '') !== (t.description || '') || gDue !== t.dueDate)) {
+            const pushed = await this.upsertGoogleTask(t)
+            nextTasks.push(pushed)
+          } else {
+            nextTasks.push(t)
+          }
+        } else if (!t.googleTaskId) {
+          // Cerca eventuale corrispondenza per titolo per evitare duplicati al primo collegamento
+          const normTitle = (t.title || '').trim().toLowerCase()
+          const matchByTitle = remoteItems.find(
+            (g) => !matchedRemoteIds.has(g.id) && !g.deleted && (g.title || '').trim().toLowerCase() === normTitle
+          )
+          if (matchByTitle) {
+            matchedRemoteIds.add(matchByTitle.id)
+            changed = true
+            nextTasks.push({
+              ...t,
+              googleTaskId: matchByTitle.id,
+              googleTaskListId: '@default',
+            })
+          } else {
+            const created = await this.upsertGoogleTask(t)
+            if (created.googleTaskId) changed = true
+            nextTasks.push(created)
+          }
+        } else {
+          nextTasks.push(t)
+        }
+      }
+
+      // Importa nuovi task creati da Gemini / Google Tasks su smartphone o web
+      for (const [gId, g] of remoteById.entries()) {
+        if (matchedRemoteIds.has(gId)) continue
+        changed = true
+        nextTasks.push({
+          id: `gtask_${gId}`,
+          googleTaskId: gId,
+          googleTaskListId: '@default',
+          title: g.title,
+          description: g.notes || undefined,
+          completed: g.status === 'completed',
+          dueDate: typeof g.due === 'string' ? g.due.slice(0, 10) : undefined,
+          priority: 'media',
+          createdAt: g.updated || new Date().toISOString(),
+          updatedAt: g.updated || new Date().toISOString(),
+        })
+      }
+
+      return { tasks: nextTasks, changed, scopeMissing: false }
+    } catch (e) {
+      console.warn('[Google Tasks] Errore syncGoogleTasks:', e)
+      return { tasks: currentTasks, changed: false, scopeMissing: false }
     }
   }
 }

@@ -22,6 +22,8 @@ export interface AppTaskItem {
   attachments?: EventAttachment[]
   calendarEventId?: string // Link to calendar event if created
   driveFileId?: string // ID file archiviato su Google Drive
+  googleTaskId?: string // ID sincronizzato con Google Tasks (per app Gemini)
+  googleTaskListId?: string // ID lista Google Tasks (default '@default')
   createdAt: string
   updatedAt: string
 }

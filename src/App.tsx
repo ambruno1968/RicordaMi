@@ -11,6 +11,8 @@ import { TaskModal } from './components/TaskModal.tsx'
 import { NoteModal } from './components/NoteModal.tsx'
 import { AttachmentModal } from './components/AttachmentModal.tsx'
 import { GoogleSettingsModal } from './components/GoogleSettingsModal.tsx'
+import { GeminiAssistantModal } from './components/GeminiAssistantModal.tsx'
+import type { GeminiAction } from './services/geminiService.ts'
 import { PwaInstallBanner } from './components/PwaInstallBanner.tsx'
 import {
   UpcomingDeadlinesModal,
@@ -115,6 +117,7 @@ export function App() {
   const [isCategoryManagerOpen, setIsCategoryManagerOpen] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [searchInitialQuery, setSearchInitialQuery] = useState('')
+  const [isGeminiOpen, setIsGeminiOpen] = useState(false)
 
   useEffect(() => {
     const handleGlobalKey = (e: KeyboardEvent) => {
@@ -928,6 +931,7 @@ export function App() {
           setSearchInitialQuery(q)
           setIsSearchOpen(true)
         }}
+        onOpenGemini={() => setIsGeminiOpen(true)}
       />
 
       {/* Area Centrale Scorrevole — Scorre esclusivamente il corpo */}
@@ -964,6 +968,7 @@ export function App() {
                   onPreviewAttachment={(att) => setPreviewAttachment(att)}
                   onCreateCalendarEvent={handleCreateCalendarEventFromTask}
                   onQuickAddTask={handleQuickAddTask}
+                  onOpenGemini={() => setIsGeminiOpen(true)}
                 />
               )}
 
@@ -1114,6 +1119,68 @@ export function App() {
       <CategoryManagerModal
         isOpen={isCategoryManagerOpen}
         onClose={() => setIsCategoryManagerOpen(false)}
+      />
+
+      <GeminiAssistantModal
+        isOpen={isGeminiOpen}
+        onClose={() => setIsGeminiOpen(false)}
+        events={events}
+        tasks={tasks}
+        categories={categoryService.getCategories().map((c) => c.label)}
+        userName={googleStatus.userInfo?.name || googleStatus.userInfo?.email}
+        calendarName={googleStatus.resolvedCalendar || undefined}
+        isGoogleConnected={googleStatus.isGoogleConfigured || googleClientSide.isConnected()}
+        onCreateEvent={async (act: GeminiAction) => {
+          const date = act.date || new Date().toISOString().split('T')[0]
+          const startTime = act.startTime || '09:00'
+          let endTime = act.endTime
+          if (!endTime) {
+            const [hh, mm] = startTime.split(':').map(Number)
+            const nextH = ((isNaN(hh) ? 9 : hh) + 1) % 24
+            endTime = `${String(nextH).padStart(2, '0')}:${String(isNaN(mm) ? 0 : mm).padStart(2, '0')}`
+          }
+          const created = await api.createEvent({
+            title: act.title,
+            description: act.description || '',
+            start: `${date}T${startTime}:00`,
+            end: `${date}T${endTime}:00`,
+            allDay: !act.startTime,
+            category: act.category || 'personale',
+          })
+          setEvents((prev) => [...prev, created])
+          setSyncNotice(`Evento "${created.title}" aggiunto in Agenda!`)
+          setTimeout(() => setSyncNotice(null), 3000)
+        }}
+        onCreateTask={async (act: GeminiAction) => {
+          const created = await api.createTask({
+            id: `task_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            title: act.title,
+            description: act.description,
+            completed: false,
+            dueDate: act.date,
+            priority: act.priority || 'media',
+            category: act.category,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          })
+          setTasks((prev) => [created, ...prev])
+          setSyncNotice(`Attività "${created.title}" aggiunta!`)
+          setTimeout(() => setSyncNotice(null), 3000)
+        }}
+        onCompleteTask={async (act: GeminiAction) => {
+          const target =
+            tasks.find((t) => t.id === act.taskId) ||
+            tasks.find((t) => t.title.toLowerCase() === act.title.toLowerCase())
+          if (target && !target.completed) {
+            await handleToggleTask(target.id)
+            setSyncNotice(`Attività "${target.title}" completata!`)
+            setTimeout(() => setSyncNotice(null), 3000)
+          }
+        }}
+        onAuthorizeGoogleTasks={async () => {
+          await googleClientSide.signIn()
+          await loadAllData(false, false)
+        }}
       />
 
       <CommandPalette
