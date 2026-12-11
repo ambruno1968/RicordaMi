@@ -72,7 +72,7 @@ export const GeminiAssistantModal: React.FC<GeminiAssistantModalProps> = ({
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Ciao! Sono il tuo assistente Gemini in stile Any.do. Chiedimi cosa hai in agenda, fatti organizzare la giornata oppure dimmi un impegno o un promemoria da creare sul tuo Calendario e su Google Tasks.',
+      text: 'Ciao, sono il tuo assistente Gemini.',
     },
   ])
 
