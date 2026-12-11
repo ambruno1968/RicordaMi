@@ -240,7 +240,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
           </div>
         </div>
 
-        {/* Drag & Drop Upload Strip */}
+        {/* Drag & Drop Upload Strip (nascosta su dispositivi touch/cellulari senza drag-and-drop, visibile solo su PC/ChromeOS o durante upload) */}
         <div
           onDragOver={(e) => {
             e.preventDefault()
@@ -266,6 +266,8 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
             }
           }}
           className={`relative z-10 border-2 border-dashed rounded-2xl p-4 sm:p-5 text-center transition ${
+            isUploading ? 'block' : 'hidden [@media(hover:hover)_and_(pointer:fine)]:block'
+          } ${
             dragActive
               ? 'border-purple-500 bg-white dark:bg-slate-800'
               : 'border-purple-300/90 dark:border-slate-600 bg-white/80 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-900/80'

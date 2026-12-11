@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.7.1'
+export const APP_VERSION = 'v1.7.2'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.7.1',
+  version: '1.7.2',
   releaseDate: '11 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -36,7 +36,16 @@ export const APP_CREDITS: AppCredits = {
 
 export const APP_STORYLOG: StorylogEntry[] = [
   {
-    version: '1.7.1',
+    version: '1.7.2',
+    date: '11/12/2026',
+    title: 'Area Drag & Drop Allegati Solo su PC / ChromeOS',
+    type: 'patch',
+    changes: [
+      'Nascosta la fascia "Trascina qui qualsiasi file" nella vista Allegati sui dispositivi touch/cellulari per recuperare spazio verticale, mantenendola visibile su PC e ChromeOS (e durante il caricamento).',
+    ],
+  },
+  {
+    version: '1.7.2',
     date: '11/12/2026',
     title: 'Memoria Locale Ultima Vista Agenda',
     type: 'patch',
@@ -45,7 +54,7 @@ export const APP_STORYLOG: StorylogEntry[] = [
     ],
   },
   {
-    version: '1.7.1',
+    version: '1.7.2',
     date: '11/12/2026',
     title: 'Avvio Istantaneo Cache-First & Sync Cloud in Background',
     type: 'minor',
