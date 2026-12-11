@@ -4,7 +4,7 @@
 
 @layer base {
   :root {
-    --primary: #6b8afd;
+    --primary: #0083ff;
   }
 
   html {
@@ -39,12 +39,12 @@
     min-height: 100vh;
     min-height: 100dvh;
     color: #0f172a;
-    background-color: #ffffff;
+    background-color: #f4f7fb;
   }
 
   html.dark body {
     color: #f8fafc;
-    background-color: #000000;
+    background-color: #090d16;
   }
 }
 

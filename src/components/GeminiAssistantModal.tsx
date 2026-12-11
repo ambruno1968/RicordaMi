@@ -94,6 +94,7 @@ export const GeminiAssistantModal: React.FC<GeminiAssistantModalProps> = ({
   function handleSaveKey(e: React.FormEvent) {
     e.preventDefault()
     geminiService.setApiKey(apiKeyInput)
+    googleClientSide.saveGeminiApiKeySetting(apiKeyInput)
     setShowKeyConfig(false)
     setErrorMsg(null)
   }
@@ -270,7 +271,7 @@ export const GeminiAssistantModal: React.FC<GeminiAssistantModalProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-extrabold text-indigo-950 dark:text-indigo-200">
-                Gemini API Key del tuo account Google (salvata solo in questo browser)
+                Gemini API Key (sincronizzata sul tuo Google Drive privato per tutti i dispositivi)
               </label>
               <a
                 href="https://aistudio.google.com/apikey"

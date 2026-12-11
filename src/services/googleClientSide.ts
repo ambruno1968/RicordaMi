@@ -2677,10 +2677,12 @@ class GoogleClientSide {
     const selectedCalendarName = this.getSelectedCalendarName()
     let theme: 'light' | 'dark' = 'light'
     let updatedAt = 0
+    let geminiApiKey = ''
     try {
       selectedCalendarId = localStorage.getItem(STORAGE_KEYS.CALENDAR_ID) || selectedCalendarId
       theme = localStorage.getItem('ricordami_theme') === 'dark' ? 'dark' : 'light'
       updatedAt = Number(localStorage.getItem(STORAGE_KEYS.SETTINGS_UPDATED_AT) || 0)
+      geminiApiKey = (localStorage.getItem('ricordami_gemini_api_key_v1') || '').trim()
     } catch {}
     return {
       schemaVersion: 2,
@@ -2689,6 +2691,7 @@ class GoogleClientSide {
       visibleCalendarIds: this.getVisibleCalendarIds(),
       calendarColors: this.getCalendarColorOverrides(),
       theme,
+      geminiApiKey: geminiApiKey || undefined,
       updatedAt,
     }
   }
@@ -2719,9 +2722,25 @@ class GoogleClientSide {
         localStorage.setItem('ricordami_theme', s.theme)
         document.documentElement.classList.toggle('dark', s.theme === 'dark')
       }
+      if (typeof s.geminiApiKey === 'string' && s.geminiApiKey.trim()) {
+        localStorage.setItem('ricordami_gemini_api_key_v1', s.geminiApiKey.trim())
+      }
       if (typeof s.updatedAt === 'number' && s.updatedAt > 0) {
         localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(s.updatedAt))
       }
+    } catch {}
+  }
+
+  public saveGeminiApiKeySetting(key: string): void {
+    try {
+      const clean = key.trim()
+      if (clean) {
+        localStorage.setItem('ricordami_gemini_api_key_v1', clean)
+      } else {
+        localStorage.removeItem('ricordami_gemini_api_key_v1')
+      }
+      localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(Date.now()))
+      this.pushSettingsToDrive().catch(() => {})
     } catch {}
   }
 

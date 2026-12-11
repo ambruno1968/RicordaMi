@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react'
 import confetti from 'canvas-confetti'
 import {
-  CheckSquare,
-  Square,
   Calendar,
   Paperclip,
   Plus,
   Search,
   CheckCircle2,
+  Circle,
   CalendarPlus,
   Sparkles,
 } from 'lucide-react'
@@ -112,16 +111,18 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
 
   return (
     <div className="space-y-4 sm:space-y-6 max-w-4xl mx-auto pb-8 sm:pb-12">
-      {/* Top Banner Vivace & Quick Add */}
-      <div className="relative overflow-hidden bg-emerald-600 dark:bg-zinc-950 rounded-xl p-3.5 sm:p-4 sm:px-5 text-white shadow-xs border border-emerald-700 dark:border-emerald-500">
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
+      {/* Top Banner Stile Any.do & Quick Add */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#0083ff] via-[#1c6ef2] to-[#4f46e5] dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950 rounded-3xl p-4 sm:p-6 text-white shadow-md shadow-blue-500/15 border border-blue-400/30 dark:border-slate-800">
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center space-x-1.5 text-white">
-              <span>Cose da Fare</span>
-              <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center space-x-2 text-white">
+              <span>Le Tue Attività</span>
+              <span className="px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold tracking-wide uppercase">
+                My Day
+              </span>
             </h1>
-            <p className="text-emerald-100 dark:text-zinc-300 text-xs sm:text-sm mt-0.5 font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span>{pendingCount} da completare</span>
+            <p className="text-blue-100 dark:text-slate-300 text-xs sm:text-sm mt-0.5 font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>{pendingCount} da fare</span>
               <span>•</span>
               <span>{completedCount} completate</span>
             </p>
@@ -132,35 +133,35 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenGemini}
-                className="flex items-center justify-center space-x-1.5 px-4 py-3 bg-indigo-500 hover:bg-indigo-400 text-white rounded-2xl font-extrabold text-sm shadow-xs transition cursor-pointer border border-indigo-400"
+                className="flex items-center justify-center space-x-1.5 px-4 py-2.5 bg-white/15 hover:bg-white/25 backdrop-blur-xs text-white rounded-full font-extrabold text-sm shadow-xs transition cursor-pointer border border-white/25"
               >
                 <Sparkles className="w-4 h-4 text-amber-200" />
-                <span>Chiedi a Gemini</span>
+                <span>Gemini AI</span>
               </button>
             )}
             <button
               onClick={() => onOpenTaskModal()}
-              className="flex items-center justify-center space-x-2 px-5 py-3 bg-[#c8eedd] hover:bg-[#b5e6d0] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-emerald-950 dark:text-white border border-emerald-300 dark:border-emerald-600 rounded-2xl font-extrabold text-sm sm:text-base shadow-xs transition shrink-0 cursor-pointer"
+              className="flex items-center justify-center space-x-1.5 px-5 py-2.5 bg-white hover:bg-blue-50 text-[#0066cc] rounded-full font-extrabold text-sm shadow-sm transition shrink-0 cursor-pointer"
             >
-              <Plus className="w-5 h-5 text-emerald-800 dark:text-white" />
-              <span>Nuova Attività</span>
+              <Plus className="w-4 h-4" />
+              <span>Nuova</span>
             </button>
           </div>
         </div>
 
-        {/* Quick Add Bar */}
+        {/* Quick Add Bar Stile Any.do */}
         <form onSubmit={handleQuickSubmit} className="relative z-10">
           <input
             type="text"
             value={quickTitle}
             onChange={(e) => setQuickTitle(e.target.value)}
-            placeholder="Cosa devi fare oggi? Scrivi qui e premi Invio..."
-            className="w-full pl-5 pr-28 py-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 text-sm sm:text-base font-medium focus:outline-none focus:ring-2 focus:ring-emerald-400 transition shadow-2xs"
+            placeholder="Voglio fare... (scrivi e premi Invio)"
+            className="w-full pl-5 pr-28 py-3.5 rounded-full bg-white/95 dark:bg-slate-900 border border-white/60 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 text-sm sm:text-base font-medium focus:outline-none focus:ring-2 focus:ring-white/80 transition shadow-sm"
           />
           <button
             type="submit"
             disabled={!quickTitle.trim()}
-            className="absolute right-2 top-2 bottom-2 px-4 bg-[#d1f2e2] hover:bg-[#bcead5] dark:bg-emerald-700 text-emerald-950 dark:text-white disabled:opacity-40 rounded-xl font-extrabold text-sm transition flex items-center space-x-1 cursor-pointer border border-emerald-300/80 dark:border-emerald-600"
+            className="absolute right-1.5 top-1.5 bottom-1.5 px-5 bg-[#0083ff] hover:bg-[#006fe0] text-white disabled:opacity-40 rounded-full font-extrabold text-sm transition flex items-center space-x-1 cursor-pointer shadow-xs"
           >
             <span>Aggiungi</span>
           </button>
@@ -264,8 +265,8 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
             onClick={() => setFilterTime(pill.id)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition cursor-pointer border ${
               filterTime === pill.id
-                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                : 'bg-white/90 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-300'
+                ? 'bg-[#0083ff] text-white border-[#0083ff] shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 hover:border-[#0083ff]/50'
             }`}
           >
             {pill.label}
@@ -303,25 +304,25 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
               <div
                 key={task.id}
                 onClick={() => onOpenTaskModal(task)}
-                className={`group flex items-center justify-between p-4 sm:p-5 rounded-3xl bg-white/95 dark:bg-slate-900/95 border transition shadow-sm hover:shadow-xl cursor-pointer ${
+                className={`group flex items-center justify-between p-4 sm:p-4.5 rounded-2xl bg-white dark:bg-slate-900 border transition shadow-2xs hover:shadow-md cursor-pointer ${
                   task.completed
-                    ? 'border-slate-200/60 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/50 opacity-60'
+                    ? 'border-slate-200/60 dark:border-slate-800/60 bg-slate-50/60 dark:bg-slate-900/50 opacity-60'
                     : isExpired
-                    ? 'border-rose-300 dark:border-rose-900 hover:border-rose-500 shadow-rose-500/5'
-                    : 'border-white/80 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700'
+                    ? 'border-rose-300 dark:border-rose-900 hover:border-rose-500'
+                    : 'border-slate-200/80 dark:border-slate-800 hover:border-[#0083ff]/60 dark:hover:border-sky-600'
                 }`}
               >
-                {/* Left checkmark + text */}
+                {/* Left circular checkmark (Any.do style) + text */}
                 <div className="flex items-center space-x-3.5 flex-1 min-w-0 pr-3">
                   <button
                     type="button"
                     onClick={(e) => handleCheckTask(task, e)}
-                    className="p-1 rounded-xl text-slate-400 hover:text-emerald-600 transition shrink-0"
+                    className="p-1 rounded-full text-slate-300 hover:text-[#0083ff] transition shrink-0 cursor-pointer"
                   >
                     {task.completed ? (
-                      <CheckSquare className="w-6 h-6 text-emerald-600" />
+                      <CheckCircle2 className="w-6 h-6 text-[#0083ff] fill-[#0083ff]/15" />
                     ) : (
-                      <Square className="w-6 h-6 hover:text-emerald-500" />
+                      <Circle className="w-6 h-6 stroke-[1.75] hover:text-[#0083ff]" />
                     )}
                   </button>
 

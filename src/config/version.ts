@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.5.0'
+export const APP_VERSION = 'v1.6.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.5.0',
+  version: '1.6.0',
   releaseDate: '11 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.6.0',
+    date: '11/12/2026',
+    title: 'Grafica Stile Any.do & Sync Chiave Gemini Multi-Dispositivo',
+    type: 'minor',
+    changes: [
+      'Nuova grafica ispirata ad Any.do: sfondo pulito, spunte circolari, pillole blu elettrico, quick-add arrotondato e banner My Day.',
+      'Sincronizzazione automatica della Gemini API Key su Google Drive privato (_settings.json) per usarla su tutti i dispositivi collegati.',
+      'Sincronizzazione rapida automatica calendari e task ogni 12s e al ritorno sull\'app.',
+    ],
+  },
   {
     version: '1.5.0',
     date: '11/12/2026',
