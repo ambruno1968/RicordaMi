@@ -289,24 +289,40 @@ export function App() {
       loadAllData()
     }
 
-    // Sincronizzazione automatica unica: ogni 30s (solo scheda visibile) e al ritorno in primo piano
+    // Sincronizzazione automatica rapida "quasi-push" per Calendari e Task (ogni 12s a scheda visibile + focus immediato)
     let lastAutoRefresh = Date.now()
-    const POLL_MS = 30 * 1000
+    let isFastSyncRunning = false
+    const POLL_MS = 12 * 1000
 
-    const runAutoCloudSync = () => {
+    const runFastCalendarTaskSync = async () => {
+      if (isFastSyncRunning) return
       if (document.visibilityState !== 'visible') return
       if (!googleClientSide.isConnected()) return
       if (typeof navigator !== 'undefined' && !navigator.onLine) return
+      isFastSyncRunning = true
       lastAutoRefresh = Date.now()
-      loadAllData(false, false)
+      try {
+        const [evts, tks] = await Promise.all([api.getEvents(), api.getTasks()])
+        setEvents(evts)
+        setTasks(tks)
+      } catch {
+        // fallback silenzioso
+      } finally {
+        isFastSyncRunning = false
+      }
     }
 
-    const syncIntervalId = window.setInterval(runAutoCloudSync, POLL_MS)
+    const syncIntervalId = window.setInterval(runFastCalendarTaskSync, POLL_MS)
+    const fullSyncIntervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && googleClientSide.isConnected()) {
+        loadAllData(false, false)
+      }
+    }, 60 * 1000)
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible' && googleClientSide.isConnected()) {
-        if (Date.now() - lastAutoRefresh > 5000) {
-          runAutoCloudSync()
+        if (Date.now() - lastAutoRefresh > 1500) {
+          runFastCalendarTaskSync()
         }
       }
     }
@@ -315,6 +331,7 @@ export function App() {
     window.addEventListener('online', handleVisibilityOrFocus)
     return () => {
       window.clearInterval(syncIntervalId)
+      window.clearInterval(fullSyncIntervalId)
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
       window.removeEventListener('focus', handleVisibilityOrFocus)
       window.removeEventListener('online', handleVisibilityOrFocus)
