@@ -607,14 +607,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const msg =
-                    attachments.length > 0
-                      ? 'Vuoi eliminare questa attività? Verranno eliminati fisicamente anche gli allegati collegati da Google Drive.'
-                      : 'Vuoi eliminare questa attività?'
-                  if (confirm(msg)) {
-                    onDelete(task!.id)
-                    onClose()
-                  }
+                  onDelete(task!.id)
+                  onClose()
                 }}
                 className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl transition cursor-pointer"
                 title="Elimina attività"

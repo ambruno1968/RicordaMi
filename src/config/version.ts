@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.7.5'
+export const APP_VERSION = 'v1.8.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.7.5',
+  version: '1.8.0',
   releaseDate: '16 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.8.0',
+    date: '16/12/2026',
+    title: 'Eliminazione Selettiva Attività Ripetitive (Singola, Future o Tutte)',
+    type: 'minor',
+    changes: [
+      'Aggiunto dialogo di scelta per l\'eliminazione delle attività ripetitive: solo questa occorrenza, questa e tutte le future, oppure tutte le occorrenze della serie.',
+      'Aggiunta eliminazione batch atomica su IndexedDB, Google Drive (_tasks_index.json e singoli file task) e Google Tasks.',
+    ],
+  },
   {
     version: '1.7.5',
     date: '16/12/2026',

@@ -29,7 +29,7 @@ import { googleClientSide } from './services/googleClientSide.ts'
 import { categoryService, normalizeCategories } from './services/categoryService.ts'
 import { CategoryManagerModal } from './components/CategoryManagerModal.tsx'
 import { notificationService } from './services/notifications.ts'
-import { Loader2, CheckCircle } from 'lucide-react'
+import { Loader2, CheckCircle, Trash2, X } from 'lucide-react'
 import { APP_VERSION } from './config/version.ts'
 import { AboutWikiModal, type AboutTabType } from './components/AboutWikiModal.tsx'
 
@@ -165,6 +165,11 @@ export function App() {
     })
   }
 
+  const [pendingDeleteTaskSeries, setPendingDeleteTaskSeries] = useState<{
+    target: AppTaskItem
+    futureIds: string[]
+    allIds: string[]
+  } | null>(null)
   // Bidirectional Sync state
   const [isSyncing, setIsSyncing] = useState(false)
   const [syncNotice, setSyncNotice] = useState<string | null>(null)
@@ -543,10 +548,47 @@ export function App() {
     setTasks((prev) => prev.map((t) => (t.id === taskId ? saved : t)))
   }
 
-  async function handleDeleteTask(taskId: string) {
+  async function executeDeleteTaskIds(taskIds: string[]) {
+    if (taskIds.length === 0) return
+    const idSet = new Set(taskIds)
     taskMutationSeqRef.current += 1
-    setTasks((prev) => prev.filter((t) => t.id !== taskId))
-    await api.deleteTask(taskId)
+    setTasks((prev) => prev.filter((t) => !idSet.has(t.id)))
+    await api.deleteTasks(taskIds)
+  }
+
+  async function handleDeleteTask(taskId: string) {
+    const target = tasks.find((t) => t.id === taskId)
+    if (!target) {
+      await executeDeleteTaskIds([taskId])
+      return
+    }
+
+    const normTitle = (target.title || '').trim().toLowerCase()
+    const related = normTitle
+      ? tasks.filter((t) => (t.title || '').trim().toLowerCase() === normTitle)
+      : [target]
+
+    if (related.length > 1) {
+      const targetDate = target.dueDate || (target.createdAt || '').slice(0, 10)
+      const futureIds = related
+        .filter((t) => {
+          if (t.id === target.id) return true
+          const d = t.dueDate || (t.createdAt || '').slice(0, 10)
+          return targetDate ? d >= targetDate : true
+        })
+        .map((t) => t.id)
+      const allIds = related.map((t) => t.id)
+      setPendingDeleteTaskSeries({ target, futureIds, allIds })
+      return
+    }
+
+    const hasAttachments = Boolean(target.attachments && target.attachments.length > 0)
+    const msg = hasAttachments
+      ? 'Vuoi eliminare questa attività? Verranno eliminati fisicamente anche gli allegati collegati da Google Drive.'
+      : 'Vuoi eliminare questa attività?'
+    if (window.confirm(msg)) {
+      await executeDeleteTaskIds([taskId])
+    }
   }
 
   async function handleQuickAddTask(title: string) {
@@ -1284,6 +1326,106 @@ export function App() {
         onExportIcs={() => exportEventsToIcs(events)}
         onNavigateView={(view) => setCurrentView(view)}
       />
+
+      {/* Modale conferma eliminazione attività ripetitiva */}
+      {pendingDeleteTaskSeries && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2.5 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                    Elimina attività ripetitiva
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    &ldquo;{pendingDeleteTaskSeries.target.title}&rdquo; ({pendingDeleteTaskSeries.allIds.length} occorrenze)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingDeleteTaskSeries(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Questa attività è presente più volte. Scegli cosa vuoi eliminare:
+            </p>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const id = pendingDeleteTaskSeries.target.id
+                  setPendingDeleteTaskSeries(null)
+                  await executeDeleteTaskIds([id])
+                }}
+                className="w-full text-left px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 hover:border-rose-300 hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition cursor-pointer"
+              >
+                <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Solo questa attività
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Elimina unicamente questa singola occorrenza
+                  {pendingDeleteTaskSeries.target.dueDate
+                    ? ` (${pendingDeleteTaskSeries.target.dueDate})`
+                    : ''}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  const ids = pendingDeleteTaskSeries.futureIds
+                  setPendingDeleteTaskSeries(null)
+                  await executeDeleteTaskIds(ids)
+                }}
+                className="w-full text-left px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 hover:border-rose-300 hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition cursor-pointer"
+              >
+                <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Questa e le attività future ({pendingDeleteTaskSeries.futureIds.length})
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Mantiene le occorrenze passate ed elimina questa e le successive
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  const ids = pendingDeleteTaskSeries.allIds
+                  setPendingDeleteTaskSeries(null)
+                  await executeDeleteTaskIds(ids)
+                }}
+                className="w-full text-left px-4 py-3 rounded-2xl border border-rose-200 dark:border-rose-900/70 bg-rose-50/60 dark:bg-rose-950/30 hover:bg-rose-100/70 dark:hover:bg-rose-950/50 transition cursor-pointer"
+              >
+                <div className="text-sm font-extrabold text-rose-700 dark:text-rose-300">
+                  Tutte le attività della serie ({pendingDeleteTaskSeries.allIds.length})
+                </div>
+                <div className="text-xs text-rose-600/80 dark:text-rose-400/80">
+                  Elimina tutte le occorrenze passate, presenti e future
+                </div>
+              </button>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteTaskSeries(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                Annulla
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Sync Toast Feedback */}
       {syncNotice && (

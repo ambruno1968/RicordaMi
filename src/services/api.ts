@@ -705,52 +705,81 @@ export const api = {
   },
 
   async deleteTask(taskId: string): Promise<boolean> {
-    unmarkTaskAsPendingSync(taskId)
-    markTaskAsDeleted(taskId)
+    return this.deleteTasks([taskId])
+  },
 
-    // Recupera il task per eliminare fisicamente gli eventuali allegati collegati e Google Task
-    let targetGoogleTaskId: string | undefined
-    let targetGoogleTaskListId: string | undefined
+  async deleteTasks(taskIds: string[]): Promise<boolean> {
+    const cleanIds = Array.from(new Set(taskIds.filter(Boolean)))
+    if (cleanIds.length === 0) return true
+    const idSet = new Set(cleanIds)
+
+    for (const id of cleanIds) {
+      unmarkTaskAsPendingSync(id)
+      markTaskAsDeleted(id)
+    }
+
+    // Recupera i task per eliminare fisicamente gli eventuali allegati collegati e Google Tasks
+    const googleTargets: Array<{ googleTaskId: string; listId: string }> = []
     try {
       const all = await localDB.getAllTasks()
-      const target = all.find((t) => t.id === taskId)
-      targetGoogleTaskId = target?.googleTaskId
-      targetGoogleTaskListId = target?.googleTaskListId
-      if (target?.attachments && target.attachments.length > 0) {
-        for (const att of target.attachments) {
-          if (att?.id) {
-            try {
-              await this.deleteAttachment(att.id)
-            } catch {}
+      const targets = all.filter((t) => idSet.has(t.id))
+      for (const target of targets) {
+        if (target.googleTaskId) {
+          googleTargets.push({
+            googleTaskId: target.googleTaskId,
+            listId: target.googleTaskListId || '@default',
+          })
+        }
+        if (target.attachments && target.attachments.length > 0) {
+          for (const att of target.attachments) {
+            if (att?.id) {
+              try {
+                await this.deleteAttachment(att.id)
+              } catch {}
+            }
           }
         }
       }
     } catch {}
 
-    await localDB.deleteTask(taskId)
-    const remainingTasks = (await localDB.getAllTasks()).filter((t) => t.id !== taskId && !getDeletedTaskIds().has(t.id))
+    for (const id of cleanIds) {
+      await localDB.deleteTask(id)
+    }
+    const remainingTasks = (await localDB.getAllTasks()).filter(
+      (t) => !idSet.has(t.id) && !getDeletedTaskIds().has(t.id)
+    )
     await localDB.saveTasks(remainingTasks)
 
     if (googleClientSide.isConnected()) {
       try {
-        if (targetGoogleTaskId) {
-          await googleClientSide.deleteGoogleTask(targetGoogleTaskId, targetGoogleTaskListId || '@default')
+        const BATCH_SIZE = 4
+        for (let i = 0; i < googleTargets.length; i += BATCH_SIZE) {
+          const batch = googleTargets.slice(i, i + BATCH_SIZE)
+          await Promise.all(
+            batch.map((gt) =>
+              googleClientSide.deleteGoogleTask(gt.googleTaskId, gt.listId).catch(() => {})
+            )
+          )
         }
-        const ok = await googleClientSide.deleteDriveTask(taskId)
+        const ok = await googleClientSide.deleteDriveTasks(cleanIds)
         if (ok) {
-          unmarkTaskAsDeleted(taskId)
+          for (const id of cleanIds) {
+            unmarkTaskAsDeleted(id)
+          }
         }
       } catch (err) {
         console.warn('[Archivio Drive] Errore eliminazione remota:', err)
       }
     }
 
-    try {
-      await fetch(`/api/tasks/${encodeURIComponent(taskId)}`, {
-        method: 'DELETE',
-        signal: AbortSignal.timeout(3000),
-      })
-    } catch {}
+    for (const id of cleanIds) {
+      try {
+        await fetch(`/api/tasks/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          signal: AbortSignal.timeout(3000),
+        })
+      } catch {}
+    }
 
     return true
   },

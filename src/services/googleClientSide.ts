@@ -2505,42 +2505,64 @@ class GoogleClientSide {
   }
 
   public deleteDriveTask(taskId: string): Promise<boolean> {
-    return this.withTasksLock(() => this.deleteDriveTaskLocked(taskId)).catch((e) => {
+    return this.deleteDriveTasks([taskId])
+  }
+
+  public deleteDriveTasks(taskIds: string[]): Promise<boolean> {
+    const cleanIds = Array.from(new Set(taskIds.filter(Boolean)))
+    if (cleanIds.length === 0) return Promise.resolve(true)
+    return this.withTasksLock(() => this.deleteDriveTasksLocked(cleanIds)).catch((e) => {
       console.warn('[Google Drive Task Archive] Errore eliminazione task:', e)
       return false
     })
   }
 
-  private async deleteDriveTaskLocked(taskId: string): Promise<boolean> {
-    {
-      const folderId = await this.resolveTaskArchiveFolderId()
-      const remote = await this.readRemoteTaskIndex(folderId)
-      const allTasks = remote.filter((t) => t.id !== taskId)
-      if (folderId) {
+  private async deleteDriveTasksLocked(taskIds: string[]): Promise<boolean> {
+    const idSet = new Set(taskIds)
+    const folderId = await this.resolveTaskArchiveFolderId()
+    const remote = await this.readRemoteTaskIndex(folderId)
+    const allTasks = remote.filter((t) => !idSet.has(t.id))
+    if (folderId) {
+      let pageToken = ''
+      const toDeleteFileIds: string[] = []
+      for (let page = 0; page < 10; page++) {
         const searchRes = await this.fetchWithAuth(
           `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
             `'${folderId}' in parents and trashed = false`
-          )}&fields=files(id,name)&pageSize=100`
+          )}&fields=nextPageToken,files(id,name)&pageSize=200${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`
         )
-        if (searchRes.ok) {
-          const data = await searchRes.json()
-          const files: any[] = data.files || []
-          const match = files.find((f) => f.name?.endsWith(`_${taskId}.json`))
-          if (match?.id) {
-            await this.fetchWithAuth(`https://www.googleapis.com/drive/v3/files/${match.id}`, {
-              method: 'DELETE',
-            })
+        if (!searchRes.ok) break
+        const data = await searchRes.json()
+        const files: any[] = data.files || []
+        for (const f of files) {
+          const match = f.name?.match(/_([^_]+)\.json$/)
+          if (match && idSet.has(match[1])) {
+            toDeleteFileIds.push(f.id)
           }
         }
+        pageToken = data.nextPageToken || ''
+        if (!pageToken) break
       }
-      await this.uploadOrUpdateJsonFile(
-        folderId,
-        '_tasks_index.json',
-        allTasks,
-        'Indice generale delle cose da fare RicordaMi'
-      )
-      return true
+
+      const BATCH_SIZE = 4
+      for (let i = 0; i < toDeleteFileIds.length; i += BATCH_SIZE) {
+        const batch = toDeleteFileIds.slice(i, i + BATCH_SIZE)
+        await Promise.all(
+          batch.map((fileId) =>
+            this.fetchWithAuth(`https://www.googleapis.com/drive/v3/files/${fileId}`, {
+              method: 'DELETE',
+            }).catch(() => {})
+          )
+        )
+      }
     }
+    await this.uploadOrUpdateJsonFile(
+      folderId,
+      '_tasks_index.json',
+      allTasks,
+      'Indice generale delle cose da fare RicordaMi'
+    )
+    return true
   }
 
   public async fetchDriveFileBlob(fileId: string, mimeType?: string): Promise<Blob | null> {
