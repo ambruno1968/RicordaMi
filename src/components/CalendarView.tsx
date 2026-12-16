@@ -22,6 +22,8 @@ import {
   MoreVertical,
   Pencil,
   Copy,
+  SlidersHorizontal,
+  ChevronUp,
 } from 'lucide-react'
 import type { AppCalendarEvent } from '../types/event.ts'
 import { categoryService, type AppCategoryItem, normalizeCategories } from '../services/categoryService.ts'
@@ -95,6 +97,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   // Selezione multipla nella scheda Agenda per condivisione calendario su WhatsApp
   const [isAgendaSelectionMode, setIsAgendaSelectionMode] = useState(false)
   const [selectedAgendaIds, setSelectedAgendaIds] = useState<string[]>([])
+  const [showHeaderPanel, setShowHeaderPanel] = useState(false)
 
   // Menu a tre puntini aperto ('toolbar' | 'day-header' | eventId)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
@@ -243,7 +246,72 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const isCurrentDateToday = isToday(currentDate)
 
   return (
-    <div className="space-y-3.5 max-w-6xl mx-auto pb-8 sm:pb-12">
+    <div className="h-full min-h-0 flex flex-col gap-2.5 max-w-6xl w-full mx-auto">
+      {/* Barra Compatta Sempre Visibile (priorità alla visualizzazione del frame sottostante) */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 bg-white/95 dark:bg-zinc-900/95 px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-800 shadow-xs">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-lg border border-slate-200 dark:border-zinc-700">
+            {(
+              [
+                { id: 'day', label: 'Giorno' },
+                { id: 'month', label: 'Mese' },
+                { id: 'week', label: 'Sett.' },
+                { id: 'agenda', label: 'Agenda' },
+              ] as const
+            ).map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setMode(v.id)}
+                className={`px-2 py-1 rounded-md text-[11px] sm:text-xs font-bold transition cursor-pointer ${
+                  mode === v.id
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-zinc-300 hover:text-slate-900'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+          {selectedCategory !== 'all' && (
+            <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold truncate max-w-[90px]">
+              Filtro
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenEventModal()}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer shadow-2xs"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Evento</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowHeaderPanel((v) => !v)}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+              showHeaderPanel
+                ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700'
+                : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:bg-slate-100'
+            }`}
+            title={showHeaderPanel ? 'Nascondi barra strumenti' : 'Mostra data, categorie e strumenti'}
+          >
+            {showHeaderPanel ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden sm:inline">{showHeaderPanel ? 'Chiudi' : 'Strumenti'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Pannello Espandibile: Hero Banner + Controlli Data & Categorie */}
+      {showHeaderPanel && (
+        <div className="shrink-0 max-h-[55dvh] overflow-y-auto space-y-2.5 pr-0.5">
       {/* TOP HERO BANNER VIVACE SU BASE BIANCA / NERA */}
       <div className="relative rounded-xl bg-indigo-600 dark:bg-zinc-950 px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-xs border border-indigo-700 dark:border-indigo-500">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -451,7 +519,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
         </div>
       </div>
+        </div>
+      )}
 
+      {/* Frame indipendente scorrevole per Giorno, Mese, Settimana e Prossimi Eventi in Agenda */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-white/50 dark:bg-zinc-950/40 p-2 sm:p-3 pb-6 space-y-3.5">
       {/* 0. SINGLE DAY / OGGI VIEW */}
       {mode === 'day' && (
         <div className="bg-white dark:bg-zinc-950 rounded-xl border border-slate-200 dark:border-zinc-800 shadow-xs overflow-visible">
@@ -1259,6 +1331,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           )}
         </div>
       )}
+      </div>
 
       {/* Modale Condivisione Elegante con Logo */}
       {shareTarget && (

@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.8.0'
+export const APP_VERSION = 'v1.9.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.8.0',
+  version: '1.9.0',
   releaseDate: '16 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.9.0',
+    date: '16/12/2026',
+    title: 'Frame Scorrevole Indipendente, Pannelli Comprimibili & Sigla RMI Mobile',
+    type: 'minor',
+    changes: [
+      'Inseriti i contenuti di Agenda, Diario, Task, Note e Documenti in un frame scorrevole indipendente dall\'intestazione.',
+      'Nascosti di default i pannelli superiori ingombranti su schermi piccoli, sostituiti da una barra compatta con pulsante Strumenti/Annota per richiamarli solo quando serve.',
+      'Evitato il troncamento del titolo nella testata: su schermi stretti viene mostrata la sigla RMI.',
+    ],
+  },
   {
     version: '1.8.0',
     date: '16/12/2026',

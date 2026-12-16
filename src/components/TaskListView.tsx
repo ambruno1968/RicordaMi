@@ -9,6 +9,8 @@ import {
   Circle,
   CalendarPlus,
   Sparkles,
+  SlidersHorizontal,
+  ChevronUp,
 } from 'lucide-react'
 import type { AppTaskItem } from '../types/task.ts'
 import { PRIORITY_CONFIG } from '../types/task.ts'
@@ -108,9 +110,80 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
 
   const completedCount = tasks.filter((t) => t.completed).length
   const pendingCount = tasks.filter((t) => !t.completed).length
+  const [showHeaderPanel, setShowHeaderPanel] = useState(false)
 
   return (
-    <div className="space-y-4 sm:space-y-6 max-w-4xl mx-auto pb-8 sm:pb-12">
+    <div className="h-full min-h-0 flex flex-col gap-2.5 max-w-4xl w-full mx-auto">
+      {/* Barra Compatta Task Sempre Visibile */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 bg-white/95 dark:bg-slate-900/95 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg">
+          <button
+            type="button"
+            onClick={() => setFilterStatus('todo')}
+            className={`px-2 py-1 rounded-md text-[11px] sm:text-xs font-bold transition cursor-pointer ${
+              filterStatus === 'todo'
+                ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            Da fare ({pendingCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterStatus('completed')}
+            className={`px-2 py-1 rounded-md text-[11px] sm:text-xs font-bold transition cursor-pointer ${
+              filterStatus === 'completed'
+                ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            Fatte ({completedCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterStatus('all')}
+            className={`px-2 py-1 rounded-md text-[11px] sm:text-xs font-bold transition cursor-pointer ${
+              filterStatus === 'all'
+                ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            Tutte
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenTaskModal()}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0083ff] hover:bg-[#006fe0] text-white text-xs font-extrabold transition cursor-pointer shadow-2xs"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Attività</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowHeaderPanel((v) => !v)}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+              showHeaderPanel
+                ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700'
+                : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+            }`}
+            title={showHeaderPanel ? 'Nascondi barra strumenti' : 'Mostra inserimento rapido e filtri'}
+          >
+            {showHeaderPanel ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden sm:inline">{showHeaderPanel ? 'Chiudi' : 'Strumenti'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Pannello Espandibile: Banner, Quick Add e Filtri */}
+      {showHeaderPanel && (
+        <div className="shrink-0 max-h-[55dvh] overflow-y-auto space-y-2.5 pr-0.5">
       {/* Top Banner Stile Any.do & Quick Add */}
       <div className="relative overflow-hidden bg-gradient-to-br from-[#0083ff] via-[#1c6ef2] to-[#4f46e5] dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950 rounded-3xl p-4 sm:p-6 text-white shadow-md shadow-blue-500/15 border border-blue-400/30 dark:border-slate-800">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -273,8 +346,11 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
           </button>
         ))}
       </div>
+        </div>
+      )}
 
-      {/* Task Cards List */}
+      {/* Task Cards List in frame indipendente */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white/50 dark:bg-slate-950/30 p-2 sm:p-3 pb-6">
       {filteredTasks.length === 0 ? (
         <div className="text-center py-16 bg-white/90 dark:bg-slate-900/90 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8 shadow-sm">
           <CheckCircle2 className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
@@ -423,6 +499,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
           })}
         </div>
       )}
+      </div>
     </div>
   )
 }

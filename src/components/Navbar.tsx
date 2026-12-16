@@ -98,9 +98,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-2xl overflow-hidden shadow-sm group-hover:scale-105 group-active:scale-95 transition ring-2 ring-sky-200 dark:ring-slate-700 flex items-center justify-center bg-white dark:bg-slate-800 shrink-0">
               <img src={appLogo} alt="RicordaMi" className="w-full h-full object-cover" />
             </div>
-            <div className="min-w-0">
-              <span className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-800 dark:text-white group-hover:text-sky-800 dark:group-hover:text-sky-300 truncate block">
+            <div className="shrink-0">
+              <span className="hidden sm:inline text-xl font-extrabold tracking-tight text-slate-800 dark:text-white group-hover:text-sky-800 dark:group-hover:text-sky-300 whitespace-nowrap">
                 Ricorda<span className="text-[#557cb3] dark:text-sky-300">Mi</span>
+              </span>
+              <span className="sm:hidden text-lg font-extrabold tracking-tight text-slate-800 dark:text-white group-hover:text-sky-800 dark:group-hover:text-sky-300 whitespace-nowrap">
+                R<span className="text-[#557cb3] dark:text-sky-300">MI</span>
               </span>
             </div>
           </div>

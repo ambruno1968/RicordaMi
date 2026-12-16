@@ -1057,13 +1057,13 @@ export function App() {
         onOpenGemini={() => setIsGeminiOpen(true)}
       />
 
-      {/* Area Centrale Scorrevole — Scorre esclusivamente il corpo */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col">
+      {/* Area Centrale — Ogni vista gestisce il proprio frame scorrevole indipendente */}
+      <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
         {/* PWA Install Banner */}
         <PwaInstallBanner canInstall={canInstallPwa} onInstall={handleInstallPwa} />
 
         {/* Main Container */}
-        <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
+        <main className="flex-1 min-h-0 flex flex-col max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-5 pb-2 sm:pb-3">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-28 text-slate-500">
               <Loader2 className="w-12 h-12 animate-spin text-sky-500 mb-3" />

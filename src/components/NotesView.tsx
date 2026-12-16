@@ -15,6 +15,7 @@ import {
   Play,
   X,
   Loader2,
+  SlidersHorizontal,
 } from 'lucide-react'
 import {
   NOTE_COLORS,
@@ -263,9 +264,51 @@ export const NotesView: React.FC<NotesViewProps> = ({
     })
 
   const colorList = Object.keys(NOTE_COLORS) as NoteColor[]
+  const [showHeaderPanel, setShowHeaderPanel] = useState(false)
 
   return (
-    <div className="space-y-4 sm:space-y-6 max-w-6xl mx-auto pb-8 sm:pb-12">
+    <div className="h-full min-h-0 flex flex-col gap-2.5 max-w-6xl w-full mx-auto">
+      {/* Barra Compatta Note Sempre Visibile */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 bg-white/95 dark:bg-slate-900/95 px-3 py-2 rounded-xl border border-amber-200/80 dark:border-slate-800 shadow-xs">
+        <div className="flex items-center gap-2 min-w-0">
+          <StickyNote className="w-4 h-4 text-amber-500 shrink-0" />
+          <span className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white truncate">
+            Note &amp; Post-it ({filteredNotes.length})
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenNoteModal()}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold transition cursor-pointer shadow-2xs"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Post-it</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowHeaderPanel((v) => !v)}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+              showHeaderPanel
+                ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+            }`}
+            title={showHeaderPanel ? 'Nascondi barra strumenti' : 'Mostra nota rapida, vocale e filtri'}
+          >
+            {showHeaderPanel ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden sm:inline">{showHeaderPanel ? 'Chiudi' : 'Strumenti'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Pannello Espandibile: Quick Post-it, Vocale e Filtri */}
+      {showHeaderPanel && (
+        <div className="shrink-0 max-h-[55dvh] overflow-y-auto space-y-2.5 pr-0.5">
       {/* Top Banner Vivace & Quick Post-it Bar */}
       <div className="relative overflow-hidden bg-amber-500 dark:bg-zinc-950 rounded-xl p-3.5 sm:p-4 sm:px-5 text-slate-950 dark:text-white shadow-xs border border-amber-600 dark:border-amber-500">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
@@ -415,8 +458,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
           </div>
         </div>
       </div>
+        </div>
+      )}
 
-      {/* Post-it Board Grid */}
+      {/* Post-it Board Grid in frame indipendente */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain rounded-2xl border border-amber-200/70 dark:border-slate-800 bg-white/50 dark:bg-slate-950/30 p-2 sm:p-3 pb-6">
       {filteredNotes.length === 0 ? (
         <div className="text-center py-16 bg-white/90 dark:bg-slate-900/90 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8 shadow-sm">
           <StickyNote className="w-12 h-12 text-amber-300 dark:text-amber-700 mx-auto mb-3" />
@@ -609,6 +655,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           })}
         </div>
       )}
+      </div>
 
       {shareNote && (
         <ShareNoteModal
