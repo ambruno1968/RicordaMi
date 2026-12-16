@@ -171,6 +171,9 @@ export function App() {
 
   // Load Data with Bidirectional Sync and Category / Cache Refresh
   const loadInFlightRef = useRef(false)
+  const loadInFlightPromiseRef = useRef<Promise<void> | null>(null)
+  const taskMutationSeqRef = useRef(0)
+  const eventMutationSeqRef = useRef(0)
 
   function enrichAttachmentsWithTaskCategories(
     fetchedTasks: AppTaskItem[],
@@ -218,80 +221,99 @@ export function App() {
   }
 
   async function loadAllData(showSyncIndicator = false, purgeCache = false, showSpinner = showSyncIndicator) {
-    // Evita sincronizzazioni sovrapposte (risposte fuori ordine che sovrascrivono dati più recenti)
-    if (loadInFlightRef.current && !showSyncIndicator) return
+    // Evita sincronizzazioni sovrapposte: se una sync è già in corso e viene richiesta una sync manuale, attendi la fine
+    if (loadInFlightRef.current) {
+      if (!showSyncIndicator) return
+      if (loadInFlightPromiseRef.current) {
+        await loadInFlightPromiseRef.current.catch(() => {})
+      }
+    }
+
     loadInFlightRef.current = true
     if (showSpinner) setIsSyncing(true)
-    try {
-      if (purgeCache) {
-        await clearAppCaches()
-      }
 
-      const settingsSyncPromise = googleClientSide.isConnected()
-        ? googleClientSide
-            .syncSettingsWithDrive()
-            .then(() => {
-              setIsDark(localStorage.getItem('ricordami_theme') === 'dark')
-            })
-            .catch(() => {})
-        : Promise.resolve()
+    const runPromise = (async () => {
+      const startTaskSeq = taskMutationSeqRef.current
+      const startEventSeq = eventMutationSeqRef.current
+      try {
+        if (purgeCache) {
+          await clearAppCaches()
+        }
 
-      const categoriesSyncPromise =
-        purgeCache || showSyncIndicator || googleClientSide.isConnected()
-          ? categoryService.syncWithDrive().catch(() => {})
+        const settingsSyncPromise = googleClientSide.isConnected()
+          ? googleClientSide
+              .syncSettingsWithDrive()
+              .then(() => {
+                setIsDark(localStorage.getItem('ricordami_theme') === 'dark')
+              })
+              .catch(() => {})
           : Promise.resolve()
 
-      const [status, fetchedEvents, fetchedTasks, fetchedNotes, fetchedDiary, fetchedAttachments] = await Promise.all([
-        api.getStatus(),
-        api.getEvents(),
-        api.getTasks(),
-        api.getNotes(),
-        api.getDiaryEntries(),
-        api.getAttachments(),
-        settingsSyncPromise,
-        categoriesSyncPromise,
-      ])
+        const categoriesSyncPromise =
+          purgeCache || showSyncIndicator || googleClientSide.isConnected()
+            ? categoryService.syncWithDrive().catch(() => {})
+            : Promise.resolve()
 
-      setGoogleStatus(status)
-      setEvents(fetchedEvents)
-      setTasks(fetchedTasks)
-      setNotes(fetchedNotes)
-      setDiaryEntries(fetchedDiary)
-      setAttachments(enrichAttachmentsWithTaskCategories(fetchedTasks, fetchedAttachments))
+        const [status, fetchedEvents, fetchedTasks, fetchedNotes, fetchedDiary, fetchedAttachments] = await Promise.all([
+          api.getStatus(),
+          api.getEvents(),
+          api.getTasks(),
+          api.getNotes(),
+          api.getDiaryEntries(),
+          api.getAttachments(),
+          settingsSyncPromise,
+          categoriesSyncPromise,
+        ])
 
-      // Check upcoming event & task reminders
-      notificationService.checkReminders(fetchedEvents, fetchedTasks)
-
-      // Apri automaticamente l'elenco scadenze se ci sono impegni/task previsti per domani (una volta per sessione)
-      const tomorrowCount = getTomorrowDeadlinesCount(fetchedEvents, fetchedTasks)
-      if (tomorrowCount > 0) {
-        const todayKey = `ricordami_deadlines_auto_${new Date().toISOString().slice(0, 10)}`
-        if (!sessionStorage.getItem(todayKey)) {
-          sessionStorage.setItem(todayKey, 'true')
-          setIsDeadlinesOpen(true)
+        setGoogleStatus(status)
+        if (eventMutationSeqRef.current === startEventSeq) {
+          setEvents(fetchedEvents)
         }
-      }
-
-      if (showSyncIndicator) {
-        const calName = status.resolvedCalendar || status.calendarId || 'Google Calendar'
-        if (googleClientSide.lastAuthError) {
-          setSyncNotice('Sessione Google scaduta: tocca "Google" in alto per rinnovare la sincronizzazione')
-        } else {
-          setSyncNotice(
-            status.isGoogleConfigured
-              ? `Sincronizzato con Google Calendar & Drive (${calName})`
-              : 'Sincronizzato con archivio locale'
-          )
+        if (taskMutationSeqRef.current === startTaskSeq) {
+          setTasks(fetchedTasks)
         }
-        setTimeout(() => setSyncNotice(null), 4500)
+        setNotes(fetchedNotes)
+        setDiaryEntries(fetchedDiary)
+        setAttachments(enrichAttachmentsWithTaskCategories(fetchedTasks, fetchedAttachments))
+
+        // Check upcoming event & task reminders
+        notificationService.checkReminders(fetchedEvents, fetchedTasks)
+
+        // Apri automaticamente l'elenco scadenze se ci sono impegni/task previsti per domani (una volta per sessione)
+        const tomorrowCount = getTomorrowDeadlinesCount(fetchedEvents, fetchedTasks)
+        if (tomorrowCount > 0) {
+          const todayKey = `ricordami_deadlines_auto_${new Date().toISOString().slice(0, 10)}`
+          if (!sessionStorage.getItem(todayKey)) {
+            sessionStorage.setItem(todayKey, 'true')
+            setIsDeadlinesOpen(true)
+          }
+        }
+
+        if (showSyncIndicator) {
+          const calName = status.resolvedCalendar || status.calendarId || 'Google Calendar'
+          if (googleClientSide.lastAuthError) {
+            setSyncNotice('Sessione Google scaduta: tocca "Google" in alto per rinnovare la sincronizzazione')
+          } else {
+            setSyncNotice(
+              status.isGoogleConfigured
+                ? `Sincronizzato con Google Calendar & Drive (${calName})`
+                : 'Sincronizzato con archivio locale'
+            )
+          }
+          setTimeout(() => setSyncNotice(null), 4500)
+        }
+      } catch (err) {
+        console.error('Errore caricamento dati:', err)
+      } finally {
+        loadInFlightRef.current = false
+        loadInFlightPromiseRef.current = null
+        setLoading(false)
+        if (showSpinner) setIsSyncing(false)
       }
-    } catch (err) {
-      console.error('Errore caricamento dati:', err)
-    } finally {
-      loadInFlightRef.current = false
-      setLoading(false)
-      if (showSpinner) setIsSyncing(false)
-    }
+    })()
+
+    loadInFlightPromiseRef.current = runPromise
+    return runPromise
   }
 
   // Initial load and URL check
@@ -314,16 +336,22 @@ export function App() {
     const POLL_MS = 12 * 1000
 
     const runFastCalendarTaskSync = async () => {
-      if (isFastSyncRunning) return
+      if (isFastSyncRunning || loadInFlightRef.current) return
       if (document.visibilityState !== 'visible') return
       if (!googleClientSide.isConnected()) return
       if (typeof navigator !== 'undefined' && !navigator.onLine) return
       isFastSyncRunning = true
       lastAutoRefresh = Date.now()
+      const startTaskSeq = taskMutationSeqRef.current
+      const startEventSeq = eventMutationSeqRef.current
       try {
         const [evts, tks] = await Promise.all([api.getEvents(), api.getTasks()])
-        setEvents(evts)
-        setTasks(tks)
+        if (eventMutationSeqRef.current === startEventSeq) {
+          setEvents(evts)
+        }
+        if (taskMutationSeqRef.current === startTaskSeq) {
+          setTasks(tks)
+        }
       } catch {
         // fallback silenzioso
       } finally {
@@ -369,6 +397,7 @@ export function App() {
   }
 
   function handleSaveEvent(savedEvent: AppCalendarEvent) {
+    eventMutationSeqRef.current += 1
     setEvents((prev) => {
       const exists = prev.some((e) => e.id === savedEvent.id)
       if (exists) {
@@ -400,6 +429,7 @@ export function App() {
   }
 
   async function handleDeleteEvent(eventId: string) {
+    eventMutationSeqRef.current += 1
     setEvents((prev) => prev.filter((e) => e.id !== eventId))
     await api.deleteEvent(eventId)
   }
@@ -411,6 +441,7 @@ export function App() {
   }
 
   async function handleSaveTask(task: AppTaskItem) {
+    taskMutationSeqRef.current += 1
     const prevTask = tasks.find((t) => t.id === task.id)
     const prevCats = prevTask ? normalizeTaskCategories(prevTask) : []
     const nextCats = normalizeTaskCategories(task)
@@ -490,6 +521,7 @@ export function App() {
   async function handleToggleTask(taskId: string) {
     const target = tasks.find((t) => t.id === taskId)
     if (!target) return
+    taskMutationSeqRef.current += 1
     const toggled: AppTaskItem = {
       ...target,
       completed: !target.completed,
@@ -501,11 +533,13 @@ export function App() {
   }
 
   async function handleDeleteTask(taskId: string) {
+    taskMutationSeqRef.current += 1
     setTasks((prev) => prev.filter((t) => t.id !== taskId))
     await api.deleteTask(taskId)
   }
 
   async function handleQuickAddTask(title: string) {
+    taskMutationSeqRef.current += 1
     const newTask: AppTaskItem = {
       id: `task_${Date.now()}`,
       title,

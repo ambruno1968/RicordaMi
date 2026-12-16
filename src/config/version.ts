@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.7.2'
+export const APP_VERSION = 'v1.7.3'
 
 export interface AppCredits {
   appName: string
@@ -24,8 +24,8 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.7.2',
-  releaseDate: '11 Dicembre 2026',
+  version: '1.7.3',
+  releaseDate: '16 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
   description:
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.7.3',
+    date: '16/12/2026',
+    title: 'Fix Sincronizzazione Cloud-First, Timeout & Aggiornamento Task',
+    type: 'patch',
+    changes: [
+      'Aggiunti timeout di rete alle chiamate Google API e ottimizzato l\'aggiornamento dei task su Drive per evitare blocchi o rotazioni infinite dello spinner di sincronizzazione.',
+      'Risolto il mancato aggiornamento dei task spuntati su PC (confronto numerico dei timestamp, protezione da clock skew per modifiche esplicite e blocco sovrascritture da polling in background).',
+      'Rafforzata la priorità al cloud su tutte le sincronizzazioni (Task, Google Tasks, Categorie, Note, Diario, Eventi e Allegati) con serializzazione delle operazioni.',
+    ],
+  },
   {
     version: '1.7.2',
     date: '11/12/2026',

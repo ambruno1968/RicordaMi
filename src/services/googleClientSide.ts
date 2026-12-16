@@ -93,6 +93,13 @@ function shiftDateOnly(dateStr: string, days: number): string {
   return dt.toISOString().split('T')[0]
 }
 
+function parseTimestampMs(ts?: string | number | null): number {
+  if (typeof ts === 'number') return Number.isFinite(ts) ? ts : 0
+  if (!ts) return 0
+  const ms = Date.parse(ts)
+  return Number.isFinite(ms) ? ms : 0
+}
+
 class GoogleClientSide {
   private gisPromise: Promise<void> | null = null
   private cachedCalendarId: string | null = null
@@ -462,8 +469,30 @@ class GoogleClientSide {
     this.gisPromise = new Promise((resolve, reject) => {
       const existing = document.querySelector('script[src*="accounts.google.com/gsi/client"]')
       if (existing) {
-        existing.addEventListener('load', () => resolve())
-        existing.addEventListener('error', () => reject(new Error('Errore caricamento GIS')))
+        let settled = false
+        const timer = setTimeout(() => {
+          if (settled) return
+          settled = true
+          if ((window as any).google?.accounts?.oauth2) {
+            resolve()
+          } else {
+            this.gisPromise = null
+            reject(new Error('Timeout caricamento Google Identity Services'))
+          }
+        }, 6000)
+        existing.addEventListener('load', () => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          resolve()
+        })
+        existing.addEventListener('error', () => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          this.gisPromise = null
+          reject(new Error('Errore caricamento GIS'))
+        })
         return
       }
 
@@ -730,6 +759,33 @@ class GoogleClientSide {
     return this.refreshPromise
   }
 
+  private async fetchWithTimeout(
+    url: string,
+    init: RequestInit | undefined,
+    timeoutMs: number
+  ): Promise<Response> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(new Error('Request timeout')), timeoutMs)
+    const externalSignal = init?.signal
+    const onExternalAbort = () => controller.abort(externalSignal?.reason)
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        clearTimeout(timer)
+        controller.abort(externalSignal.reason)
+      } else {
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+      }
+    }
+    try {
+      return await fetch(url, { ...init, signal: controller.signal })
+    } finally {
+      clearTimeout(timer)
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort)
+      }
+    }
+  }
+
   private async fetchWithAuth(url: string, init?: RequestInit): Promise<Response> {
     let token = await this.getValidToken()
     if (!token) {
@@ -741,7 +797,14 @@ class GoogleClientSide {
       headers.set('Authorization', `Bearer ${token}`)
     }
 
-    let res = await fetch(url, { ...init, headers })
+    const isHeavyTransfer =
+      url.includes('/upload/') ||
+      url.includes('alt=media') ||
+      init?.body instanceof Blob ||
+      init?.body instanceof FormData
+    const timeoutMs = isHeavyTransfer ? 45000 : 15000
+
+    let res = await this.fetchWithTimeout(url, { ...init, headers }, timeoutMs)
 
     if (res.status === 401) {
       console.info('[Google API] Token scaduto (401), rinnovo automatico in corso...')
@@ -750,7 +813,7 @@ class GoogleClientSide {
       if (refreshed) {
         this.lastAuthError = false
         headers.set('Authorization', `Bearer ${refreshed}`)
-        res = await fetch(url, { ...init, headers })
+        res = await this.fetchWithTimeout(url, { ...init, headers }, timeoutMs)
       } else {
         this.lastAuthError = true
       }
@@ -2327,83 +2390,117 @@ class GoogleClientSide {
     }
   }
 
-  public async saveDriveTasks(tasks: AppTaskItem[]): Promise<void> {
-    try {
-      const folderId = await this.resolveTaskArchiveFolderId()
-      await this.uploadOrUpdateJsonFile(
-        folderId,
-        '_tasks_index.json',
-        tasks,
-        'Indice generale delle cose da fare RicordaMi'
-      )
-
-      for (const task of tasks) {
-        const fileName = this.getTaskFileName(task)
+  public async saveDriveTasks(
+    tasks: AppTaskItem[],
+    options?: { changedIds?: string[] }
+  ): Promise<void> {
+    return this.withTasksLock(async () => {
+      try {
+        const folderId = await this.resolveTaskArchiveFolderId()
         await this.uploadOrUpdateJsonFile(
           folderId,
-          fileName,
-          task,
-          `Attività: ${task.title} - Scadenza: ${task.dueDate || 'Nessuna'}`,
-          `_${task.id}.json`
+          '_tasks_index.json',
+          tasks,
+          'Indice generale delle cose da fare RicordaMi'
         )
-      }
 
-      if (folderId) {
-        const currentTaskIds = new Set(tasks.map((t) => t.id))
-        const listRes = await this.fetchWithAuth(
-          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-            `'${folderId}' in parents and trashed = false and name != '_tasks_index.json'`
-          )}&fields=files(id,name)&pageSize=100`
-        )
-        if (listRes.ok) {
-          const listData = await listRes.json()
-          const files: any[] = listData.files || []
-          for (const f of files) {
-            const match = f.name?.match(/_([^_]+)\.json$/)
-            if (match && !currentTaskIds.has(match[1])) {
-              try {
-                await this.fetchWithAuth(`https://www.googleapis.com/drive/v3/files/${f.id}`, {
-                  method: 'DELETE',
-                })
-              } catch {}
+        const changedSet = options?.changedIds ? new Set(options.changedIds) : null
+        const tasksToUpload = changedSet
+          ? tasks.filter((t) => changedSet.has(t.id))
+          : tasks
+
+        // Aggiorna i singoli file task in piccoli batch paralleli per evitare attese lunghe
+        const BATCH_SIZE = 4
+        for (let i = 0; i < tasksToUpload.length; i += BATCH_SIZE) {
+          const batch = tasksToUpload.slice(i, i + BATCH_SIZE)
+          await Promise.all(
+            batch.map((task) =>
+              this.uploadOrUpdateJsonFile(
+                folderId,
+                this.getTaskFileName(task),
+                task,
+                `Attività: ${task.title} - Scadenza: ${task.dueDate || 'Nessuna'}`,
+                `_${task.id}.json`
+              ).catch((err) => {
+                console.warn('[Google Drive Task Archive] Errore file singolo task:', task.id, err)
+              })
+            )
+          )
+        }
+
+        if (folderId && !changedSet) {
+          const currentTaskIds = new Set(tasks.map((t) => t.id))
+          const listRes = await this.fetchWithAuth(
+            `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+              `'${folderId}' in parents and trashed = false and name != '_tasks_index.json'`
+            )}&fields=files(id,name)&pageSize=200`
+          )
+          if (listRes.ok) {
+            const listData = await listRes.json()
+            const files: any[] = listData.files || []
+            for (const f of files) {
+              const match = f.name?.match(/_([^_]+)\.json$/)
+              if (match && !currentTaskIds.has(match[1])) {
+                try {
+                  await this.fetchWithAuth(`https://www.googleapis.com/drive/v3/files/${f.id}`, {
+                    method: 'DELETE',
+                  })
+                } catch {}
+              }
             }
           }
         }
+      } catch (e) {
+        console.warn('[Google Drive Task Archive] Errore salvataggio task su Drive:', e)
       }
-    } catch (e) {
-      console.warn('[Google Drive Task Archive] Errore salvataggio task su Drive:', e)
-    }
+    })
   }
 
   /**
    * Salva un singolo task su Drive con merge sull'indice REMOTO aggiornato
    * (non sulla copia locale, che può essere obsoleta rispetto agli altri dispositivi).
+   * Con `force: true` (modifica esplicita dell'utente) non viene mai scartato per clock skew.
    * Lancia un errore se il salvataggio fallisce, così il chiamante mantiene il task "pending".
    */
-  public saveDriveTask(task: AppTaskItem): Promise<void> {
+  public saveDriveTask(
+    task: AppTaskItem,
+    options?: { force?: boolean }
+  ): Promise<AppTaskItem> {
     return this.withTasksLock(async () => {
       const folderId = await this.resolveTaskArchiveFolderId()
       const remote = await this.readRemoteTaskIndex(folderId)
       const existing = remote.find((t) => t.id === task.id)
-      const taskTs = task.updatedAt || task.createdAt || ''
-      const existingTs = existing?.updatedAt || existing?.createdAt || ''
-      // Non sovrascrivere una versione remota più recente (modifica fatta da un altro dispositivo)
-      if (existing && existingTs > taskTs) return
+      const taskMs = parseTimestampMs(task.updatedAt || task.createdAt)
+      const existingMs = parseTimestampMs(existing?.updatedAt || existing?.createdAt)
+
+      let taskToSave = task
+      if (existing && existingMs >= taskMs) {
+        if (!options?.force) {
+          // Modalità flush offline: il cloud è più recente o uguale, vince il cloud
+          return existing
+        }
+        // Modifica esplicita dell'utente: garantisci timestamp strettamente maggiore del cloud
+        taskToSave = {
+          ...task,
+          updatedAt: new Date(Math.max(Date.now(), existingMs + 1)).toISOString(),
+        }
+      }
 
       await this.uploadOrUpdateJsonFile(
         folderId,
-        this.getTaskFileName(task),
-        task,
-        `Attività: ${task.title} - Scadenza: ${task.dueDate || 'Nessuna'}`,
-        `_${task.id}.json`
+        this.getTaskFileName(taskToSave),
+        taskToSave,
+        `Attività: ${taskToSave.title} - Scadenza: ${taskToSave.dueDate || 'Nessuna'}`,
+        `_${taskToSave.id}.json`
       )
-      const next = [task, ...remote.filter((t) => t.id !== task.id)]
+      const next = [taskToSave, ...remote.filter((t) => t.id !== taskToSave.id)]
       await this.uploadOrUpdateJsonFile(
         folderId,
         '_tasks_index.json',
         next,
         'Indice generale delle cose da fare RicordaMi'
       )
+      return taskToSave
     })
   }
 
@@ -2523,32 +2620,35 @@ class GoogleClientSide {
 
     try {
       const folderId = await this.resolveDriveFolderId()
+      if (!folderId) {
+        throw new Error('Cartella Drive RicordaMi non risolta')
+      }
       let files: any[] = []
 
-      if (folderId) {
-        const folderQuery = `'${folderId}' in parents and name = '_categories.json' and trashed = false`
-        const res = await this.fetchWithAuth(
-          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-            folderQuery
-          )}&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)&pageSize=5`,
-          { cache: 'no-store' }
-        )
-        if (res.ok) {
-          files = (await res.json()).files || []
-        }
+      const folderQuery = `'${folderId}' in parents and name = '_categories.json' and trashed = false`
+      const res = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+          folderQuery
+        )}&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)&pageSize=5`,
+        { cache: 'no-store' }
+      )
+      if (!res.ok) {
+        throw new Error(`Lettura _categories.json fallita (${res.status})`)
       }
+      files = (await res.json()).files || []
 
       if (files.length === 0) {
         const globalQuery = `name = '_categories.json' and trashed = false`
-        const res = await this.fetchWithAuth(
+        const globalRes = await this.fetchWithAuth(
           `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
             globalQuery
           )}&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)&pageSize=5`,
           { cache: 'no-store' }
         )
-        if (res.ok) {
-          files = (await res.json()).files || []
+        if (!globalRes.ok) {
+          throw new Error(`Ricerca globale _categories.json fallita (${globalRes.status})`)
         }
+        files = (await globalRes.json()).files || []
       }
 
       const targetFile = files[0]
@@ -2558,13 +2658,15 @@ class GoogleClientSide {
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(targetFile.id)}?alt=media`,
         { cache: 'no-store' }
       )
-      if (!contentRes.ok) return null
+      if (!contentRes.ok) {
+        throw new Error(`Lettura contenuto _categories.json fallita (${contentRes.status})`)
+      }
 
       const json = await contentRes.json()
       return normalizePayload(json)
     } catch (e) {
       console.warn('[Google Drive Categories] Errore lettura _categories.json:', e)
-      return null
+      throw e
     }
   }
 
@@ -2907,10 +3009,11 @@ class GoogleClientSide {
   }
 
   public async syncGoogleTasks(
-    currentTasks: AppTaskItem[]
-  ): Promise<{ tasks: AppTaskItem[]; changed: boolean; scopeMissing: boolean }> {
+    currentTasks: AppTaskItem[],
+    deletedTaskIds?: Set<string>
+  ): Promise<{ tasks: AppTaskItem[]; changed: boolean; changedIds: string[]; scopeMissing: boolean }> {
     if (!this.isConnected()) {
-      return { tasks: currentTasks, changed: false, scopeMissing: false }
+      return { tasks: currentTasks, changed: false, changedIds: [], scopeMissing: false }
     }
     try {
       const res = await this.fetchWithAuth(
@@ -2919,10 +3022,10 @@ class GoogleClientSide {
       )
       if (res.status === 403 || res.status === 401) {
         if (res.status === 403) this.lastTasksScopeMissing = true
-        return { tasks: currentTasks, changed: false, scopeMissing: res.status === 403 }
+        return { tasks: currentTasks, changed: false, changedIds: [], scopeMissing: res.status === 403 }
       }
       if (!res.ok) {
-        return { tasks: currentTasks, changed: false, scopeMissing: false }
+        return { tasks: currentTasks, changed: false, changedIds: [], scopeMissing: false }
       }
 
       this.lastTasksScopeMissing = false
@@ -2936,6 +3039,7 @@ class GoogleClientSide {
       }
 
       let changed = false
+      const changedIds: string[] = []
       const nextTasks: AppTaskItem[] = []
       const matchedRemoteIds = new Set<string>()
 
@@ -2945,20 +3049,26 @@ class GoogleClientSide {
           matchedRemoteIds.add(g.id)
           const gCompleted = g.status === 'completed'
           const gDue = typeof g.due === 'string' ? g.due.slice(0, 10) : undefined
-          const gUpdated = g.updated || ''
-          const tUpdated = t.updatedAt || t.createdAt || ''
+          const gUpdatedMs = parseTimestampMs(g.updated)
+          const tUpdatedMs = parseTimestampMs(t.updatedAt || t.createdAt)
+          const differs =
+            (g.title || '') !== (t.title || '') ||
+            gCompleted !== Boolean(t.completed) ||
+            (g.notes || '') !== (t.description || '') ||
+            (gDue || '') !== (t.dueDate || '')
 
-          if (gUpdated > tUpdated && (g.title !== t.title || gCompleted !== t.completed || (g.notes || '') !== (t.description || '') || gDue !== t.dueDate)) {
+          if (differs && gUpdatedMs > tUpdatedMs) {
             changed = true
+            changedIds.push(t.id)
             nextTasks.push({
               ...t,
               title: g.title || t.title,
               description: g.notes ?? t.description,
               completed: gCompleted,
               dueDate: gDue ?? t.dueDate,
-              updatedAt: gUpdated || new Date().toISOString(),
+              updatedAt: g.updated || new Date().toISOString(),
             })
-          } else if (tUpdated > gUpdated && (g.title !== t.title || gCompleted !== t.completed || (g.notes || '') !== (t.description || '') || gDue !== t.dueDate)) {
+          } else if (differs && tUpdatedMs > gUpdatedMs) {
             const pushed = await this.upsertGoogleTask(t)
             nextTasks.push(pushed)
           } else {
@@ -2973,14 +3083,36 @@ class GoogleClientSide {
           if (matchByTitle) {
             matchedRemoteIds.add(matchByTitle.id)
             changed = true
-            nextTasks.push({
+            changedIds.push(t.id)
+            const gCompleted = matchByTitle.status === 'completed'
+            const gDue = typeof matchByTitle.due === 'string' ? matchByTitle.due.slice(0, 10) : undefined
+            const gUpdatedMs = parseTimestampMs(matchByTitle.updated)
+            const tUpdatedMs = parseTimestampMs(t.updatedAt || t.createdAt)
+            const linked: AppTaskItem = {
               ...t,
               googleTaskId: matchByTitle.id,
               googleTaskListId: '@default',
-            })
+            }
+            if (gUpdatedMs > tUpdatedMs && (gCompleted !== Boolean(t.completed) || (matchByTitle.notes || '') !== (t.description || '') || (gDue || '') !== (t.dueDate || ''))) {
+              nextTasks.push({
+                ...linked,
+                description: matchByTitle.notes ?? t.description,
+                completed: gCompleted,
+                dueDate: gDue ?? t.dueDate,
+                updatedAt: matchByTitle.updated || new Date().toISOString(),
+              })
+            } else if (tUpdatedMs > gUpdatedMs && (gCompleted !== Boolean(t.completed) || (matchByTitle.notes || '') !== (t.description || '') || (gDue || '') !== (t.dueDate || ''))) {
+              const pushed = await this.upsertGoogleTask(linked)
+              nextTasks.push(pushed)
+            } else {
+              nextTasks.push(linked)
+            }
           } else {
             const created = await this.upsertGoogleTask(t)
-            if (created.googleTaskId) changed = true
+            if (created.googleTaskId) {
+              changed = true
+              changedIds.push(created.id)
+            }
             nextTasks.push(created)
           }
         } else {
@@ -2991,9 +3123,16 @@ class GoogleClientSide {
       // Importa nuovi task creati da Gemini / Google Tasks su smartphone o web
       for (const [gId, g] of remoteById.entries()) {
         if (matchedRemoteIds.has(gId)) continue
+        const importedId = `gtask_${gId}`
+        if (deletedTaskIds?.has(importedId)) {
+          // Era stato eliminato localmente ma non ancora rimosso da Google Tasks: completa eliminazione
+          await this.deleteGoogleTask(gId, '@default').catch(() => {})
+          continue
+        }
         changed = true
+        changedIds.push(importedId)
         nextTasks.push({
-          id: `gtask_${gId}`,
+          id: importedId,
           googleTaskId: gId,
           googleTaskListId: '@default',
           title: g.title,
@@ -3006,10 +3145,10 @@ class GoogleClientSide {
         })
       }
 
-      return { tasks: nextTasks, changed, scopeMissing: false }
+      return { tasks: nextTasks, changed, changedIds, scopeMissing: false }
     } catch (e) {
       console.warn('[Google Tasks] Errore syncGoogleTasks:', e)
-      return { tasks: currentTasks, changed: false, scopeMissing: false }
+      return { tasks: currentTasks, changed: false, changedIds: [], scopeMissing: false }
     }
   }
 }

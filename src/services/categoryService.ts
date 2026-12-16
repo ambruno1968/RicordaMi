@@ -231,13 +231,18 @@ class CategoryService {
     this.syncPromise = (async () => {
       try {
         let cloudPayload: CategoriesCloudPayload | null = null
+        let driveReadFailed = false
 
         if (googleClientSide.isConnected()) {
-          cloudPayload = await googleClientSide.getDriveCategories()
+          try {
+            cloudPayload = await googleClientSide.getDriveCategories()
+          } catch {
+            driveReadFailed = true
+          }
         }
 
         // Fallback a server locale (/api/categories) se in esecuzione in locale senza token browser
-        if (!cloudPayload) {
+        if (!cloudPayload && !driveReadFailed) {
           try {
             const res = await fetch('/api/categories', {
               cache: 'no-store',
@@ -247,6 +252,10 @@ class CategoryService {
               cloudPayload = await res.json()
             }
           } catch {}
+        }
+
+        if (driveReadFailed) {
+          return [...this.categories]
         }
 
         if (cloudPayload && Array.isArray(cloudPayload.categories) && cloudPayload.categories.length > 0) {

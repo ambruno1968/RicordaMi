@@ -82,6 +82,13 @@ export async function clearAppCaches(): Promise<void> {
 const DELETED_TASKS_KEY = 'ricordami_deleted_tasks'
 const PENDING_TASKS_KEY = 'ricordami_pending_tasks'
 
+function parseTimestampMs(ts?: string | number | null): number {
+  if (typeof ts === 'number') return Number.isFinite(ts) ? ts : 0
+  if (!ts) return 0
+  const ms = Date.parse(ts)
+  return Number.isFinite(ms) ? ms : 0
+}
+
 function getPendingTaskIds(): Set<string> {
   try {
     const raw = localStorage.getItem(PENDING_TASKS_KEY)
@@ -534,26 +541,28 @@ export const api = {
             }
           }
 
-          // Unisci SOLO eventuali task creati/modificati offline su questo dispositivo non ancora finiti su Drive
+          // Rileggi pendingIds e localDB dopo la chiamata di rete per non perdere modifiche avvenute durante il fetch
           const pendingIds = getPendingTaskIds()
+          const freshLocalTasks = await localDB.getAllTasks()
           const driveMap = new Map(driveTasks.map((t) => [t.id, t]))
           const merged: AppTaskItem[] = [...driveTasks]
           const unsyncedToPush: AppTaskItem[] = []
 
-          for (const lt of localTasks) {
+          for (const lt of freshLocalTasks) {
             if (pendingIds.has(lt.id) && !deletedIds.has(lt.id)) {
               const remote = driveMap.get(lt.id)
-              const localTs = lt.updatedAt || lt.createdAt || ''
-              const remoteTs = remote?.updatedAt || remote?.createdAt || ''
+              const localMs = parseTimestampMs(lt.updatedAt || lt.createdAt)
+              const remoteMs = parseTimestampMs(remote?.updatedAt || remote?.createdAt)
               if (!remote) {
                 merged.push(lt)
                 unsyncedToPush.push(lt)
-              } else if (localTs > remoteTs) {
+              } else if (localMs > remoteMs) {
                 // Modifica locale più recente non ancora arrivata su Drive
                 const idx = merged.findIndex((t) => t.id === lt.id)
                 if (idx >= 0) merged[idx] = lt
                 unsyncedToPush.push(lt)
               } else {
+                // Cloud più recente o uguale: vince il cloud
                 unmarkTaskAsPendingSync(lt.id)
               }
             }
@@ -561,7 +570,9 @@ export const api = {
 
           for (const pt of unsyncedToPush) {
             try {
-              await googleClientSide.saveDriveTask(pt)
+              const savedRemote = await googleClientSide.saveDriveTask(pt)
+              const idx = merged.findIndex((t) => t.id === savedRemote.id)
+              if (idx >= 0) merged[idx] = savedRemote
               unmarkTaskAsPendingSync(pt.id)
             } catch (err) {
               console.warn('[Archivio Drive] Re-invio task in sospeso fallito:', err)
@@ -570,14 +581,30 @@ export const api = {
 
           // Sincronizzazione bidirezionale con Google Tasks (per integrazione Gemini / Any.do)
           try {
-            const gSync = await googleClientSide.syncGoogleTasks(merged)
+            const gSync = await googleClientSide.syncGoogleTasks(merged, deletedIds)
+            const finalSynced = gSync.tasks.filter((t) => !deletedIds.has(t.id))
             if (gSync.changed) {
-              await googleClientSide.saveDriveTasks(gSync.tasks).catch(() => {})
-              await localDB.saveTasks(gSync.tasks)
-              return gSync.tasks
+              await googleClientSide
+                .saveDriveTasks(finalSynced, { changedIds: gSync.changedIds })
+                .catch(() => {})
+              await localDB.saveTasks(finalSynced)
+              return finalSynced
             }
           } catch (gErr) {
             console.warn('[Google Tasks] Sync non riuscita, uso task Drive:', gErr)
+          }
+
+          // Preserva eventuali task divenuti pending mentre syncGoogleTasks era in corso
+          const latestPending = getPendingTaskIds()
+          if (latestPending.size > 0) {
+            const latestLocal = await localDB.getAllTasks()
+            for (const lt of latestLocal) {
+              if (latestPending.has(lt.id) && !deletedIds.has(lt.id)) {
+                const idx = merged.findIndex((t) => t.id === lt.id)
+                if (idx >= 0) merged[idx] = lt
+                else merged.unshift(lt)
+              }
+            }
           }
 
           await localDB.saveTasks(merged)
@@ -597,7 +624,7 @@ export const api = {
         for (const t of rawServerTasks) {
           if (!t?.id || deletedIds.has(t.id)) continue
           const prev = dedupMap.get(t.id)
-          if (!prev || (t.updatedAt || t.createdAt || '') >= (prev.updatedAt || prev.createdAt || '')) {
+          if (!prev || parseTimestampMs(t.updatedAt || t.createdAt) >= parseTimestampMs(prev.updatedAt || prev.createdAt)) {
             dedupMap.set(t.id, t)
           }
         }
@@ -627,8 +654,8 @@ export const api = {
     if (googleClientSide.isConnected()) {
       try {
         finalTask = await googleClientSide.upsertGoogleTask(finalTask)
+        finalTask = await googleClientSide.saveDriveTask(finalTask, { force: true })
         await localDB.saveTask(finalTask)
-        await googleClientSide.saveDriveTask(finalTask)
         unmarkTaskAsPendingSync(finalTask.id)
       } catch (err) {
         console.warn('[Archivio Drive] Errore salvataggio remoto (resta in attesa di sync):', err)
@@ -657,8 +684,8 @@ export const api = {
     if (googleClientSide.isConnected()) {
       try {
         finalTask = await googleClientSide.upsertGoogleTask(finalTask)
+        finalTask = await googleClientSide.saveDriveTask(finalTask, { force: true })
         await localDB.saveTask(finalTask)
-        await googleClientSide.saveDriveTask(finalTask)
         unmarkTaskAsPendingSync(finalTask.id)
       } catch (err) {
         console.warn('[Archivio Drive] Errore salvataggio remoto (resta in attesa di sync):', err)
@@ -1055,13 +1082,15 @@ export const api = {
     await localDB.saveNote(note)
     markPending('notes', note.id)
     if (googleClientSide.isConnected()) {
-      try {
-        const remote = (await googleClientSide.getDriveNotes()) || null
-        if (remote) {
-          await googleClientSide.saveDriveNotes([note, ...remote.filter((n) => n.id !== note.id)])
-          unmarkPending('notes', note.id)
-        }
-      } catch {}
+      await withKindLock('notes', async () => {
+        try {
+          const remote = (await googleClientSide.getDriveNotes()) || null
+          if (remote) {
+            await googleClientSide.saveDriveNotes([note, ...remote.filter((n) => n.id !== note.id)])
+            unmarkPending('notes', note.id)
+          }
+        } catch {}
+      })
     }
     return note
   },
@@ -1070,10 +1099,12 @@ export const api = {
     await localDB.deleteNote(id)
     unmarkPending('notes', id)
     if (googleClientSide.isConnected()) {
-      try {
-        const remote = await googleClientSide.getDriveNotes()
-        if (remote) await googleClientSide.saveDriveNotes(remote.filter((n) => n.id !== id))
-      } catch {}
+      await withKindLock('notes', async () => {
+        try {
+          const remote = await googleClientSide.getDriveNotes()
+          if (remote) await googleClientSide.saveDriveNotes(remote.filter((n) => n.id !== id))
+        } catch {}
+      })
     }
     return true
   },
@@ -1102,13 +1133,15 @@ export const api = {
     await localDB.saveDiaryEntry(entry)
     markPending('diary', entry.id)
     if (googleClientSide.isConnected()) {
-      try {
-        const remote = await googleClientSide.getDriveDiary()
-        if (remote) {
-          await googleClientSide.saveDriveDiary([entry, ...remote.filter((e) => e.id !== entry.id)])
-          unmarkPending('diary', entry.id)
-        }
-      } catch {}
+      await withKindLock('diary', async () => {
+        try {
+          const remote = await googleClientSide.getDriveDiary()
+          if (remote) {
+            await googleClientSide.saveDriveDiary([entry, ...remote.filter((e) => e.id !== entry.id)])
+            unmarkPending('diary', entry.id)
+          }
+        } catch {}
+      })
     }
     return entry
   },
@@ -1117,13 +1150,29 @@ export const api = {
     await localDB.deleteDiaryEntry(id)
     unmarkPending('diary', id)
     if (googleClientSide.isConnected()) {
-      try {
-        const remote = await googleClientSide.getDriveDiary()
-        if (remote) await googleClientSide.saveDriveDiary(remote.filter((e) => e.id !== id))
-      } catch {}
+      await withKindLock('diary', async () => {
+        try {
+          const remote = await googleClientSide.getDriveDiary()
+          if (remote) await googleClientSide.saveDriveDiary(remote.filter((e) => e.id !== id))
+        } catch {}
+      })
     }
     return true
   },
+}
+
+const kindMutexes = new Map<string, Promise<void>>()
+function withKindLock<T>(kind: string, fn: () => Promise<T>): Promise<T> {
+  const prev = kindMutexes.get(kind) || Promise.resolve()
+  const run = prev.then(fn, fn)
+  kindMutexes.set(
+    kind,
+    run.then(
+      () => undefined,
+      () => undefined
+    )
+  )
+  return run
 }
 
 // ---- Coda generica "in attesa di sync" per note e diario ----
