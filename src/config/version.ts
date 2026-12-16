@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.7.3'
+export const APP_VERSION = 'v1.7.4'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.7.3',
+  version: '1.7.4',
   releaseDate: '16 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -36,6 +36,16 @@ export const APP_CREDITS: AppCredits = {
 
 export const APP_STORYLOG: StorylogEntry[] = [
   {
+    version: '1.7.4',
+    date: '16/12/2026',
+    title: 'Nascondi Attività Eseguite nel Giorno & Spunta Stato nel Modale Task',
+    type: 'patch',
+    changes: [
+      'Nascoste le attività già completate (spuntate) dalle viste Giorno, Settimana e Mese dell\'Agenda (restano consultabili nella sezione Task e nel Diario).',
+      'Aggiunta la spunta di stato (Da fare / Eseguita) direttamente nel modale Modifica / Nuova Attività e preservato il collegamento googleTaskId al salvataggio.',
+    ],
+  },
+  {
     version: '1.7.3',
     date: '16/12/2026',
     title: 'Fix Sincronizzazione Cloud-First, Timeout & Aggiornamento Task',
@@ -44,7 +54,6 @@ export const APP_STORYLOG: StorylogEntry[] = [
       'Aggiunti timeout di rete alle chiamate Google API e ottimizzato l\'aggiornamento dei task su Drive per evitare blocchi o rotazioni infinite dello spinner di sincronizzazione.',
       'Risolto il mancato aggiornamento dei task spuntati su PC (confronto numerico dei timestamp, protezione da clock skew per modifiche esplicite e blocco sovrascritture da polling in background).',
       'Rafforzata la priorità al cloud su tutte le sincronizzazioni (Task, Google Tasks, Categorie, Note, Diario, Eventi e Allegati) con serializzazione delle operazioni.',
-      'Nascoste le attività già completate (spuntate) dalle viste Giorno, Settimana e Mese dell\'Agenda.',
     ],
   },
   {
