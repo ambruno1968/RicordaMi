@@ -44,6 +44,7 @@ export const APP_STORYLOG: StorylogEntry[] = [
       'Aggiunti timeout di rete alle chiamate Google API e ottimizzato l\'aggiornamento dei task su Drive per evitare blocchi o rotazioni infinite dello spinner di sincronizzazione.',
       'Risolto il mancato aggiornamento dei task spuntati su PC (confronto numerico dei timestamp, protezione da clock skew per modifiche esplicite e blocco sovrascritture da polling in background).',
       'Rafforzata la priorità al cloud su tutte le sincronizzazioni (Task, Google Tasks, Categorie, Note, Diario, Eventi e Allegati) con serializzazione delle operazioni.',
+      'Nascoste le attività già completate (spuntate) dalle viste Giorno, Settimana e Mese dell\'Agenda.',
     ],
   },
   {

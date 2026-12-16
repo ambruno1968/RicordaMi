@@ -234,7 +234,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   function getTasksOnDay(date: Date) {
     const dateStr = format(date, 'yyyy-MM-dd')
-    return tasks.filter((t) => t.dueDate === dateStr)
+    return tasks.filter((t) => !t.completed && t.dueDate === dateStr)
   }
 
   // Eventi e Task per la vista del singolo giorno selezionato

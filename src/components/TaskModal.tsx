@@ -45,6 +45,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const isEditing = Boolean(task?.id)
 
   const [title, setTitle] = useState(task?.title || '')
+  const [completed, setCompleted] = useState(Boolean(task?.completed))
   const [description, setDescription] = useState(task?.description || '')
   const [dueDate, setDueDate] = useState(task?.dueDate || '')
   const [priority, setPriority] = useState<TaskPriority>(task?.priority || 'media')
@@ -157,7 +158,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         id: task?.id || `task_${Date.now()}`,
         title: title.trim(),
         description: description.trim(),
-        completed: task?.completed ?? false,
+        completed,
         dueDate: dueDate || undefined,
         priority,
         categories,
@@ -165,6 +166,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         subtasks,
         attachments,
         calendarEventId: task?.calendarEventId,
+        googleTaskId: task?.googleTaskId,
+        googleTaskListId: task?.googleTaskListId,
         createdAt: task?.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       }
@@ -204,20 +207,59 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
         {/* Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-5">
-          {/* Titolo */}
+          {/* Titolo & Stato (Da fare / Eseguita) */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-              Attività *
-            </label>
-            <input
-              type="text"
-              required
-              autoFocus
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="es. Pagare bolletta, Inviare documento, Fare la spesa..."
-              className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-base sm:text-lg font-bold transition"
-            />
+            <div className="flex items-center justify-between mb-1.5 gap-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Attività *
+              </label>
+              <button
+                type="button"
+                onClick={() => setCompleted((v) => !v)}
+                aria-pressed={completed}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  completed
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs hover:bg-emerald-700'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`w-4 h-4 rounded-full flex items-center justify-center border ${
+                    completed
+                      ? 'bg-white text-emerald-600 border-white'
+                      : 'border-slate-400 dark:border-slate-500'
+                  }`}
+                >
+                  {completed && <Check className="w-3 h-3 stroke-[3]" />}
+                </span>
+                <span>{completed ? 'Eseguita' : 'Da fare'}</span>
+              </button>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setCompleted((v) => !v)}
+                title={completed ? 'Segna come da fare' : 'Segna come eseguita'}
+                className={`w-10 h-10 rounded-xl flex items-center justify-center border-2 transition shrink-0 cursor-pointer ${
+                  completed
+                    ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-transparent hover:border-emerald-500'
+                }`}
+              >
+                <Check className="w-5 h-5 stroke-[3]" />
+              </button>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="es. Pagare bolletta, Inviare documento, Fare la spesa..."
+                className={`w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-base sm:text-lg font-bold transition ${
+                  completed ? 'line-through opacity-75' : ''
+                }`}
+              />
+            </div>
           </div>
 
           {/* Priorità e Scadenza */}
