@@ -132,12 +132,36 @@ export const DiaryView: React.FC<DiaryViewProps> = ({
     })
     .sort((a, b) => a.start.localeCompare(b.start))
 
-  // Task completati nella data selezionata (inclusi i task "Documento caricato")
-  const completedTasksOnDay = tasks.filter((t) => {
-    if (!t.completed) return false
-    const completedDay = extractLocalDateStr(t.updatedAt || t.createdAt)
-    return completedDay === selectedDate || t.dueDate === selectedDate
-  })
+  // Task completati nella data selezionata (uno per attività, basato sull'orario reale di completamento)
+  const completedTasksOnDay = (() => {
+    const matched = tasks
+      .filter((t) => {
+        if (!t.completed) return false
+        const completedIso = t.completedAt || t.updatedAt || t.createdAt
+        return extractLocalDateStr(completedIso) === selectedDate
+      })
+      .sort((a, b) =>
+        (b.completedAt || b.updatedAt || b.createdAt).localeCompare(
+          a.completedAt || a.updatedAt || a.createdAt
+        )
+      )
+
+    const seenIds = new Set<string>()
+    const seenGoogleIds = new Set<string>()
+    const seenTitleDay = new Set<string>()
+    const deduped: AppTaskItem[] = []
+    for (const t of matched) {
+      if (seenIds.has(t.id)) continue
+      if (t.googleTaskId && seenGoogleIds.has(t.googleTaskId)) continue
+      const titleKey = (t.title || '').trim().toLowerCase()
+      if (titleKey && seenTitleDay.has(titleKey)) continue
+      seenIds.add(t.id)
+      if (t.googleTaskId) seenGoogleIds.add(t.googleTaskId)
+      if (titleKey) seenTitleDay.add(titleKey)
+      deduped.push(t)
+    }
+    return deduped
+  })()
 
   // Note inserite nella data selezionata
   const notesOnDay = notes
@@ -159,7 +183,7 @@ export const DiaryView: React.FC<DiaryViewProps> = ({
         .filter((d) => d && d <= todayStr),
       ...tasks
         .filter((t) => t.completed)
-        .map((t) => extractLocalDateStr(t.updatedAt || t.createdAt) || t.dueDate || ''),
+        .map((t) => extractLocalDateStr(t.completedAt || t.updatedAt || t.createdAt)),
       ...notes.map((n) => extractLocalDateStr(n.createdAt)),
       ...attachments.map((a) => extractLocalDateStr(a.date || a.createdTime)),
     ])
@@ -490,6 +514,12 @@ export const DiaryView: React.FC<DiaryViewProps> = ({
                         </div>
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center space-x-1 text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-white/80 dark:bg-emerald-900/50 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-700">
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>
+                                {formatTimeSafe(task.completedAt || task.updatedAt || task.createdAt)}
+                              </span>
+                            </span>
                             <span className="text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-lg bg-emerald-200/70 dark:bg-emerald-900/70 text-emerald-950 dark:text-emerald-100">
                               Eseguito
                             </span>

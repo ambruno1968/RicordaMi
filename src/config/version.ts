@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.7.4'
+export const APP_VERSION = 'v1.7.5'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.7.4',
+  version: '1.7.5',
   releaseDate: '16 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.7.5',
+    date: '16/12/2026',
+    title: 'Fix Diario: Ora Completamento Task, Rimozione alla Riapertura & Deduplica',
+    type: 'patch',
+    changes: [
+      'Aggiunto il timestamp reale di completamento (completedAt) con visualizzazione dell\'ora esatta nel Diario al momento della spunta.',
+      'Le modifiche successive a un\'attività già completata non creano duplicati e non spostano la data nel Diario; se l\'attività viene riaperta (non più completata) o un evento viene eliminato, spariscono automaticamente dal Diario.',
+    ],
+  },
   {
     version: '1.7.4',
     date: '16/12/2026',

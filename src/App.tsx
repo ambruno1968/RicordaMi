@@ -443,11 +443,19 @@ export function App() {
   async function handleSaveTask(task: AppTaskItem) {
     taskMutationSeqRef.current += 1
     const prevTask = tasks.find((t) => t.id === task.id)
+    const nowIso = new Date().toISOString()
+    const normalizedTask: AppTaskItem = {
+      ...task,
+      completedAt: task.completed
+        ? task.completedAt ||
+          (prevTask?.completed ? prevTask.completedAt || prevTask.updatedAt || nowIso : nowIso)
+        : undefined,
+    }
     const prevCats = prevTask ? normalizeTaskCategories(prevTask) : []
-    const nextCats = normalizeTaskCategories(task)
+    const nextCats = normalizeTaskCategories(normalizedTask)
     const catsChanged = !sameCategoryLists(prevCats, nextCats)
 
-    const saved = await api.saveTask(task)
+    const saved = await api.saveTask(normalizedTask)
     setTasks((prev) => {
       const exists = prev.some((t) => t.id === task.id)
       if (exists) {
@@ -522,10 +530,13 @@ export function App() {
     const target = tasks.find((t) => t.id === taskId)
     if (!target) return
     taskMutationSeqRef.current += 1
+    const nowIso = new Date().toISOString()
+    const nextCompleted = !target.completed
     const toggled: AppTaskItem = {
       ...target,
-      completed: !target.completed,
-      updatedAt: new Date().toISOString(),
+      completed: nextCompleted,
+      completedAt: nextCompleted ? nowIso : undefined,
+      updatedAt: nowIso,
     }
     setTasks((prev) => prev.map((t) => (t.id === taskId ? toggled : t)))
     const saved = await api.saveTask(toggled)

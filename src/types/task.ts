@@ -26,6 +26,7 @@ export interface AppTaskItem {
   googleTaskListId?: string // ID lista Google Tasks (default '@default')
   createdAt: string
   updatedAt: string
+  completedAt?: string
 }
 
 export const PRIORITY_CONFIG: Record<

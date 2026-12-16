@@ -154,11 +154,17 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
     setIsSaving(true)
     try {
+      const nowIso = new Date().toISOString()
       const taskItem: AppTaskItem = {
         id: task?.id || `task_${Date.now()}`,
         title: title.trim(),
         description: description.trim(),
         completed,
+        completedAt: completed
+          ? task?.completed
+            ? task.completedAt || task.updatedAt || nowIso
+            : nowIso
+          : undefined,
         dueDate: dueDate || undefined,
         priority,
         categories,

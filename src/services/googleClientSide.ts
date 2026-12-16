@@ -3065,6 +3065,11 @@ class GoogleClientSide {
               title: g.title || t.title,
               description: g.notes ?? t.description,
               completed: gCompleted,
+              completedAt: gCompleted
+                ? t.completed
+                  ? t.completedAt || t.updatedAt || g.completed || g.updated || new Date().toISOString()
+                  : g.completed || g.updated || new Date().toISOString()
+                : undefined,
               dueDate: gDue ?? t.dueDate,
               updatedAt: g.updated || new Date().toISOString(),
             })
@@ -3098,6 +3103,11 @@ class GoogleClientSide {
                 ...linked,
                 description: matchByTitle.notes ?? t.description,
                 completed: gCompleted,
+                completedAt: gCompleted
+                  ? t.completed
+                    ? t.completedAt || t.updatedAt || matchByTitle.completed || matchByTitle.updated || new Date().toISOString()
+                    : matchByTitle.completed || matchByTitle.updated || new Date().toISOString()
+                  : undefined,
                 dueDate: gDue ?? t.dueDate,
                 updatedAt: matchByTitle.updated || new Date().toISOString(),
               })
@@ -3131,13 +3141,15 @@ class GoogleClientSide {
         }
         changed = true
         changedIds.push(importedId)
+        const gIsCompleted = g.status === 'completed'
         nextTasks.push({
           id: importedId,
           googleTaskId: gId,
           googleTaskListId: '@default',
           title: g.title,
           description: g.notes || undefined,
-          completed: g.status === 'completed',
+          completed: gIsCompleted,
+          completedAt: gIsCompleted ? g.completed || g.updated || new Date().toISOString() : undefined,
           dueDate: typeof g.due === 'string' ? g.due.slice(0, 10) : undefined,
           priority: 'media',
           createdAt: g.updated || new Date().toISOString(),
