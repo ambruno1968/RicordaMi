@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.9.0'
+export const APP_VERSION = 'v1.10.0'
 
 export interface AppCredits {
   appName: string
@@ -24,8 +24,8 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.9.0',
-  releaseDate: '16 Dicembre 2026',
+  version: '1.10.0',
+  releaseDate: '18 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
   description:
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.10.0',
+    date: '18/12/2026',
+    title: 'Impegni Provvisori con Pressione Prolungata & Sync Google Calendar',
+    type: 'minor',
+    changes: [
+      'Tenendo premuto su un impegno nelle viste Giorno, Settimana, Mese o Agenda è ora possibile commutare tra stato Provvisorio e Occupato.',
+      'Gli impegni provvisori mostrano sfondo e bordo tratteggiati con icona dedicata riconoscibile.',
+      'Stato memorizzato su Google Calendar (transparency + extendedProperties) e in locale, con blocco e avviso "Calendario di sola lettura" sui calendari non modificabili.',
+    ],
+  },
   {
     version: '1.9.0',
     date: '16/12/2026',

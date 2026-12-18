@@ -401,6 +401,57 @@ export function App() {
     setIsEventModalOpen(true)
   }
 
+  function showSyncNotice(message: string, duration = 3500) {
+    setSyncNotice(message)
+    window.setTimeout(() => {
+      setSyncNotice((prev) => (prev === message ? null : prev))
+    }, duration)
+  }
+
+  async function handleToggleEventTentative(evt: AppCalendarEvent) {
+    if (evt.readOnly) {
+      showSyncNotice('Calendario di sola lettura', 3000)
+      return
+    }
+
+    const nextTentative = !evt.tentative
+    eventMutationSeqRef.current += 1
+    setEvents((prev) =>
+      prev.map((e) => (e.id === evt.id ? { ...e, tentative: nextTentative } : e))
+    )
+
+    try {
+      const updated = await api.updateEvent(evt.id, {
+        tentative: nextTentative,
+        calendarId: evt.calendarId,
+        calendarColor: evt.calendarColor,
+        calendarName: evt.calendarName,
+        readOnly: evt.readOnly,
+        categories: evt.categories,
+        category: evt.category,
+        attachments: evt.attachments,
+      })
+      if (updated) {
+        setEvents((prev) =>
+          prev.map((e) =>
+            e.id === evt.id ? { ...e, ...updated, tentative: nextTentative } : e
+          )
+        )
+      }
+      showSyncNotice(
+        nextTentative
+          ? `"${evt.title}" segnato come provvisorio`
+          : `"${evt.title}" ripristinato come occupato`,
+        2500
+      )
+    } catch {
+      setEvents((prev) =>
+        prev.map((e) => (e.id === evt.id ? { ...e, tentative: evt.tentative } : e))
+      )
+      showSyncNotice('Errore aggiornamento stato evento', 3000)
+    }
+  }
+
   function handleSaveEvent(savedEvent: AppCalendarEvent) {
     eventMutationSeqRef.current += 1
     setEvents((prev) => {
@@ -1079,6 +1130,7 @@ export function App() {
                   tasks={tasks}
                   onOpenEventModal={handleOpenEventModal}
                   onOpenTaskModal={handleOpenTaskModal}
+                  onToggleEventTentative={handleToggleEventTentative}
                 />
               )}
 

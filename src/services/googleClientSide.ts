@@ -1250,6 +1250,10 @@ class GoogleClientSide {
         const effectiveColor = this.getEffectiveCalendarColor(
           calMeta?.id || item.__calendarId
         )
+        const isTentative =
+          extProps?.tentative !== undefined
+            ? extProps.tentative === 'true'
+            : item.transparency === 'transparent'
 
         return {
           id: item.id || `evt_${Date.now()}`,
@@ -1267,6 +1271,7 @@ class GoogleClientSide {
           calendarName: calMeta?.summary,
           calendarColor: effectiveColor,
           readOnly: isCalReadOnly,
+          tentative: isTentative,
         }
       })
 
@@ -1307,23 +1312,32 @@ class GoogleClientSide {
         : []
     const catStr = catsArray.join(',')
 
-    const body = {
+    const body: any = {
       summary: eventData.title,
       description: eventData.description,
       location: eventData.location,
       start: startProp,
       end: endProp,
+      ...(eventData.tentative !== undefined
+        ? { transparency: eventData.tentative ? 'transparent' : 'opaque' }
+        : {}),
       extendedProperties: {
         private: {
           category: catStr,
           categories: JSON.stringify(catsArray),
           attachments: JSON.stringify(eventData.attachments || []),
           source: 'ricordami',
+          ...(eventData.tentative !== undefined
+            ? { tentative: eventData.tentative ? 'true' : 'false' }
+            : {}),
         },
         shared: {
           category: catStr,
           categories: JSON.stringify(catsArray),
           source: 'ricordami',
+          ...(eventData.tentative !== undefined
+            ? { tentative: eventData.tentative ? 'true' : 'false' }
+            : {}),
         },
       },
     }
@@ -1357,6 +1371,7 @@ class GoogleClientSide {
       attachments: eventData.attachments,
       googleEventId: item.id,
       calendarId: calId,
+      tentative: Boolean(eventData.tentative),
     }
 
     this.rememberRecentEvent(createdEvent)
@@ -1373,6 +1388,9 @@ class GoogleClientSide {
     if (eventData.title !== undefined) patchBody.summary = eventData.title
     if (eventData.description !== undefined) patchBody.description = eventData.description
     if (eventData.location !== undefined) patchBody.location = eventData.location
+    if (eventData.tentative !== undefined) {
+      patchBody.transparency = eventData.tentative ? 'transparent' : 'opaque'
+    }
 
     const startDateOnly = (eventData.start || '').split('T')[0]
     const rawEndDateOnly = (eventData.end || eventData.start || '').split('T')[0]
@@ -1402,20 +1420,28 @@ class GoogleClientSide {
     if (
       eventData.categories !== undefined ||
       eventData.category !== undefined ||
-      eventData.attachments !== undefined
+      eventData.attachments !== undefined ||
+      eventData.tentative !== undefined
     ) {
+      const privateExt: Record<string, string> = { source: 'ricordami' }
+      const sharedExt: Record<string, string> = { source: 'ricordami' }
+      if (eventData.categories !== undefined || eventData.category !== undefined) {
+        privateExt.category = catStr
+        privateExt.categories = JSON.stringify(catsArray)
+        sharedExt.category = catStr
+        sharedExt.categories = JSON.stringify(catsArray)
+      }
+      if (eventData.attachments !== undefined) {
+        privateExt.attachments = JSON.stringify(eventData.attachments || [])
+      }
+      if (eventData.tentative !== undefined) {
+        const val = eventData.tentative ? 'true' : 'false'
+        privateExt.tentative = val
+        sharedExt.tentative = val
+      }
       patchBody.extendedProperties = {
-        private: {
-          category: catStr,
-          categories: JSON.stringify(catsArray),
-          attachments: JSON.stringify(eventData.attachments || []),
-          source: 'ricordami',
-        },
-        shared: {
-          category: catStr,
-          categories: JSON.stringify(catsArray),
-          source: 'ricordami',
-        },
+        private: privateExt,
+        shared: sharedExt,
       }
     }
 
@@ -1459,6 +1485,13 @@ class GoogleClientSide {
 
     const item = await res.json()
     const isAllDay = Boolean(item.start?.date)
+    const itemExt = item.extendedProperties?.private || item.extendedProperties?.shared
+    const updatedTentative =
+      eventData.tentative !== undefined
+        ? eventData.tentative
+        : itemExt?.tentative !== undefined
+          ? itemExt.tentative === 'true'
+          : item.transparency === 'transparent'
     const updatedEvent: AppCalendarEvent = {
       id: item.id,
       title: item.summary,
@@ -1476,6 +1509,10 @@ class GoogleClientSide {
       attachments: eventData.attachments,
       googleEventId: item.id,
       calendarId: usedCalId,
+      calendarName: eventData.calendarName,
+      calendarColor: eventData.calendarColor,
+      readOnly: eventData.readOnly,
+      tentative: updatedTentative,
     }
 
     this.rememberRecentEvent(updatedEvent)

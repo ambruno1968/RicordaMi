@@ -30,6 +30,7 @@ export interface AppCalendarEvent {
   calendarName?: string
   calendarColor?: string
   readOnly?: boolean
+  tentative?: boolean
 }
 
 export const CATEGORY_COLORS: Record<

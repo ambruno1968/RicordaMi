@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -24,6 +24,7 @@ import {
   Copy,
   SlidersHorizontal,
   ChevronUp,
+  HelpCircle,
 } from 'lucide-react'
 import type { AppCalendarEvent } from '../types/event.ts'
 import { categoryService, type AppCategoryItem, normalizeCategories } from '../services/categoryService.ts'
@@ -54,7 +55,11 @@ interface CalendarViewProps {
   tasks: AppTaskItem[]
   onOpenEventModal: (event?: AppCalendarEvent, initialDate?: string) => void
   onOpenTaskModal: (task?: AppTaskItem) => void
+  onToggleEventTentative?: (event: AppCalendarEvent) => void
 }
+
+const TENTATIVE_STRIPE_BG =
+  'repeating-linear-gradient(135deg, rgba(255,255,255,0.28) 0px, rgba(255,255,255,0.28) 5px, rgba(15,23,42,0.09) 5px, rgba(15,23,42,0.09) 10px)'
 
 type CalendarMode = 'day' | 'month' | 'week' | 'agenda'
 
@@ -66,6 +71,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   tasks,
   onOpenEventModal,
   onOpenTaskModal,
+  onToggleEventTentative,
 }) => {
   const [currentDate, setCurrentDate] = useState<Date>(new Date())
   const [mode, setMode] = useState<CalendarMode>(() => {
@@ -98,6 +104,64 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [isAgendaSelectionMode, setIsAgendaSelectionMode] = useState(false)
   const [selectedAgendaIds, setSelectedAgendaIds] = useState<string[]>([])
   const [showHeaderPanel, setShowHeaderPanel] = useState(false)
+
+  // Long press per commutare stato Provvisorio / Occupato
+  const longPressTimerRef = useRef<number | null>(null)
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null)
+  const longPressTriggeredIdRef = useRef<string | null>(null)
+
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current)
+      longPressTimerRef.current = null
+    }
+    longPressStartRef.current = null
+  }
+
+  useEffect(() => {
+    return () => clearLongPressTimer()
+  }, [])
+
+  const getLongPressHandlers = (evt: AppCalendarEvent) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      clearLongPressTimer()
+      longPressStartRef.current = { x: e.clientX, y: e.clientY }
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTimerRef.current = null
+        longPressStartRef.current = null
+        longPressTriggeredIdRef.current = evt.id
+        try {
+          navigator.vibrate?.(20)
+        } catch {}
+        onToggleEventTentative?.(evt)
+      }, 500)
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (!longPressStartRef.current) return
+      const dx = e.clientX - longPressStartRef.current.x
+      const dy = e.clientY - longPressStartRef.current.y
+      if (Math.hypot(dx, dy) > 10) {
+        clearLongPressTimer()
+      }
+    },
+    onPointerUp: () => clearLongPressTimer(),
+    onPointerLeave: () => clearLongPressTimer(),
+    onPointerCancel: () => clearLongPressTimer(),
+  })
+
+  const handleEventCardClick = (
+    e: React.MouseEvent,
+    evt: AppCalendarEvent,
+    action: () => void
+  ) => {
+    if (longPressTriggeredIdRef.current === evt.id) {
+      longPressTriggeredIdRef.current = null
+      e.stopPropagation()
+      return
+    }
+    action()
+  }
 
   // Menu a tre puntini aperto ('toolbar' | 'day-header' | eventId)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
@@ -628,9 +692,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   return (
                     <div
                       key={evt.id}
-                      onClick={() => onOpenEventModal(evt)}
-                      style={calColor ? { borderLeftColor: calColor } : undefined}
-                      className={`p-3.5 sm:px-4 rounded-lg bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 border-l-4 ${conf.border} hover:border-indigo-400 transition cursor-pointer flex items-start justify-between gap-3`}
+                      {...getLongPressHandlers(evt)}
+                      onClick={(e) => handleEventCardClick(e, evt, () => onOpenEventModal(evt))}
+                      style={{
+                        ...(calColor ? { borderLeftColor: calColor } : {}),
+                        ...(evt.tentative ? { backgroundImage: TENTATIVE_STRIPE_BG } : {}),
+                      }}
+                      className={`p-3.5 sm:px-4 rounded-lg bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 border-l-4 ${
+                        evt.tentative ? 'border-dashed' : ''
+                      } ${conf.border} hover:border-indigo-400 transition cursor-pointer select-none flex items-start justify-between gap-3`}
                     >
                       <div className="flex items-start space-x-3 min-w-0 flex-1">
                         {/* Orario compatto laterale */}
@@ -682,8 +752,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             )}
                           </div>
 
-                          <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                            {evt.title}
+                          <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                            {evt.tentative && (
+                              <span title="Impegno provvisorio (tieni premuto per impostare occupato)">
+                                <HelpCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                              </span>
+                            )}
+                            <span>{evt.title}</span>
                           </h4>
 
                           {evt.description && (
@@ -875,23 +950,31 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       return (
                         <div
                           key={evt.id}
+                          {...getLongPressHandlers(evt)}
                           onClick={(e) => {
                             e.stopPropagation()
-                            onOpenEventModal(evt)
+                            handleEventCardClick(e, evt, () => onOpenEventModal(evt))
                           }}
-                          style={
-                            calColor
+                          style={{
+                            ...(calColor
                               ? {
                                   backgroundColor: calColor,
                                   borderColor: calColor,
                                   color: calText,
                                 }
-                              : undefined
+                              : {}),
+                            ...(evt.tentative ? { backgroundImage: TENTATIVE_STRIPE_BG } : {}),
+                          }}
+                          className={`flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[11px] font-bold border truncate transition hover:opacity-90 select-none ${
+                            evt.tentative ? 'border-dashed' : ''
+                          } ${calColor ? '' : `${conf.bg} ${conf.text} ${conf.border}`}`}
+                          title={
+                            evt.tentative
+                              ? `${evt.title} (Provvisorio${evt.calendarName ? ` • ${evt.calendarName}` : ''})`
+                              : evt.calendarName
+                                ? `${evt.title} (${evt.calendarName})`
+                                : evt.title
                           }
-                          className={`flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[11px] font-bold border truncate transition hover:opacity-90 ${
-                            calColor ? '' : `${conf.bg} ${conf.text} ${conf.border}`
-                          }`}
-                          title={evt.calendarName ? `${evt.title} (${evt.calendarName})` : evt.title}
                         >
                           <div className="flex items-center space-x-0.5 shrink-0">
                             {eventCats.map((c) => {
@@ -901,6 +984,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               )
                             })}
                           </div>
+                          {evt.tentative && (
+                            <HelpCircle className="w-3 h-3 shrink-0 opacity-95" />
+                          )}
                           <span className="truncate flex-1">
                             {!evt.allDay && formatTimeSafe(evt.start)} {evt.title}
                           </span>
@@ -1000,26 +1086,34 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       return (
                         <div
                           key={evt.id}
+                          {...getLongPressHandlers(evt)}
                           onClick={(e) => {
                             e.stopPropagation()
-                            onOpenEventModal(evt)
+                            handleEventCardClick(e, evt, () => onOpenEventModal(evt))
                           }}
-                          style={
-                            calColor
+                          style={{
+                            ...(calColor
                               ? {
                                   backgroundColor: calColor,
                                   borderColor: calColor,
                                   color: calText,
                                 }
-                              : undefined
-                          }
-                          className={`p-2 rounded-md text-[11px] font-bold border transition hover:opacity-90 ${
-                            calColor ? '' : `${conf.bg} ${conf.text} ${conf.border}`
-                          }`}
+                              : {}),
+                            ...(evt.tentative ? { backgroundImage: TENTATIVE_STRIPE_BG } : {}),
+                          }}
+                          className={`p-2 rounded-md text-[11px] font-bold border transition hover:opacity-90 select-none ${
+                            evt.tentative ? 'border-dashed' : ''
+                          } ${calColor ? '' : `${conf.bg} ${conf.text} ${conf.border}`}`}
+                          title={evt.tentative ? 'Impegno provvisorio (tieni premuto per impostare occupato)' : undefined}
                         >
                           <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-[10px] font-bold">
-                              {evt.allDay ? 'Tutto il giorno' : formatTimeSafe(evt.start)}
+                            <span className="text-[10px] font-bold flex items-center gap-1">
+                              {evt.tentative && (
+                                <HelpCircle className="w-3 h-3 shrink-0 opacity-95" />
+                              )}
+                              <span>
+                                {evt.allDay ? 'Tutto il giorno' : formatTimeSafe(evt.start)}
+                              </span>
                             </span>
                             {evt.attachments && evt.attachments.length > 0 && (
                               <Paperclip className="w-3 h-3 text-slate-500" />
@@ -1140,15 +1234,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               return (
                 <div
                   key={evt.id}
-                  onClick={() => {
-                    if (isAgendaSelectionMode) {
-                      toggleAgendaEventSelection(evt.id)
-                    } else {
-                      onOpenEventModal(evt)
-                    }
+                  {...getLongPressHandlers(evt)}
+                  onClick={(e) =>
+                    handleEventCardClick(e, evt, () => {
+                      if (isAgendaSelectionMode) {
+                        toggleAgendaEventSelection(evt.id)
+                      } else {
+                        onOpenEventModal(evt)
+                      }
+                    })
+                  }
+                  style={{
+                    ...(!isSelected && calColor ? { borderLeftColor: calColor } : {}),
+                    ...(evt.tentative ? { backgroundImage: TENTATIVE_STRIPE_BG } : {}),
                   }}
-                  style={!isSelected && calColor ? { borderLeftColor: calColor } : undefined}
-                  className={`p-3.5 sm:px-4 rounded-lg transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-l-4 ${
+                  className={`p-3.5 sm:px-4 rounded-lg transition cursor-pointer select-none flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-l-4 ${
+                    evt.tentative ? 'border-dashed' : ''
+                  } ${
                     isSelected
                       ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-500 ring-1 ring-emerald-500/40'
                       : `bg-white dark:bg-zinc-950 border-slate-200 dark:border-zinc-800 ${conf.border} hover:border-indigo-400`
@@ -1198,8 +1300,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         )}
                       </div>
 
-                      <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-1">
-                        {evt.title}
+                      <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-1 flex items-center gap-1.5">
+                        {evt.tentative && (
+                          <span title="Impegno provvisorio (tieni premuto per impostare occupato)">
+                            <HelpCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                          </span>
+                        )}
+                        <span>{evt.title}</span>
                       </h4>
 
                       {evt.description && (
