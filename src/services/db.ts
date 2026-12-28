@@ -1,6 +1,4 @@
 import { openDB, deleteDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { AppCalendarEvent } from '../types/event.ts'
-import type { AppTaskItem } from '../types/task.ts'
 import type { UploadedAttachment } from '../types/attachment.ts'
 import type { AppNoteItem } from '../types/note.ts'
 import type { AppDiaryEntry } from '../types/diary.ts'
@@ -19,14 +17,6 @@ interface AuthSessionRecord {
 }
 
 interface RicordaMiDB extends DBSchema {
-  events: {
-    key: string
-    value: AppCalendarEvent
-  }
-  tasks: {
-    key: string
-    value: AppTaskItem
-  }
   attachments: {
     key: string
     value: UploadedAttachment
@@ -71,13 +61,15 @@ if (typeof window !== 'undefined') {
 
 function getDB() {
   if (!dbPromise) {
-    dbPromise = openDB<RicordaMiDB>('ricordami_pwa_db', 2, {
+    dbPromise = openDB<RicordaMiDB>('ricordami_pwa_db', 3, {
       upgrade(db) {
-        if (!db.objectStoreNames.contains('events')) {
-          db.createObjectStore('events', { keyPath: 'id' })
+        // Rimuovi gli archivi locali obsoleti: calendario e attività sono solo cloud
+        const rawDb = db as unknown as IDBDatabase
+        if (rawDb.objectStoreNames.contains('events')) {
+          rawDb.deleteObjectStore('events')
         }
-        if (!db.objectStoreNames.contains('tasks')) {
-          db.createObjectStore('tasks', { keyPath: 'id' })
+        if (rawDb.objectStoreNames.contains('tasks')) {
+          rawDb.deleteObjectStore('tasks')
         }
         if (!db.objectStoreNames.contains('attachments')) {
           db.createObjectStore('attachments', { keyPath: 'id' })
@@ -101,52 +93,6 @@ function getDB() {
 }
 
 export const localDB = {
-  // Events
-  async getAllEvents(): Promise<AppCalendarEvent[]> {
-    const db = await getDB()
-    return db.getAll('events')
-  },
-  async saveEvent(event: AppCalendarEvent): Promise<void> {
-    const db = await getDB()
-    await db.put('events', event)
-  },
-  async saveEvents(events: AppCalendarEvent[]): Promise<void> {
-    const db = await getDB()
-    const tx = db.transaction('events', 'readwrite')
-    await tx.store.clear()
-    for (const evt of events) {
-      await tx.store.put(evt)
-    }
-    await tx.done
-  },
-  async deleteEvent(id: string): Promise<void> {
-    const db = await getDB()
-    await db.delete('events', id)
-  },
-
-  // Tasks
-  async getAllTasks(): Promise<AppTaskItem[]> {
-    const db = await getDB()
-    return db.getAll('tasks')
-  },
-  async saveTasks(tasks: AppTaskItem[]): Promise<void> {
-    const db = await getDB()
-    const tx = db.transaction('tasks', 'readwrite')
-    await tx.store.clear()
-    for (const task of tasks) {
-      await tx.store.put(task)
-    }
-    await tx.done
-  },
-  async saveTask(task: AppTaskItem): Promise<void> {
-    const db = await getDB()
-    await db.put('tasks', task)
-  },
-  async deleteTask(id: string): Promise<void> {
-    const db = await getDB()
-    await db.delete('tasks', id)
-  },
-
   // Attachments
   async getAllAttachments(): Promise<UploadedAttachment[]> {
     const db = await getDB()
@@ -272,20 +218,16 @@ export const localDB = {
     } catch {}
   },
 
-  // Export & Import full backup
+  // Export & Import full backup (dati locali; eventi e attività risiedono su Google Cloud)
   async exportAllData() {
     const db = await getDB()
-    const events = await db.getAll('events')
-    const tasks = await db.getAll('tasks')
     const notes = await db.getAll('notes')
     const diary = await db.getAll('diary')
     const attachments = await db.getAll('attachments')
     return {
-      version: 2,
+      version: 3,
       appName: 'RicordaMi',
       exportedAt: new Date().toISOString(),
-      events,
-      tasks,
       notes,
       diary,
       attachments,
@@ -293,20 +235,6 @@ export const localDB = {
   },
   async importAllData(data: any) {
     const db = await getDB()
-    if (data?.events && Array.isArray(data.events)) {
-      const tx = db.transaction('events', 'readwrite')
-      for (const evt of data.events) {
-        await tx.store.put(evt)
-      }
-      await tx.done
-    }
-    if (data?.tasks && Array.isArray(data.tasks)) {
-      const tx = db.transaction('tasks', 'readwrite')
-      for (const t of data.tasks) {
-        await tx.store.put(t)
-      }
-      await tx.done
-    }
     if (data?.notes && Array.isArray(data.notes)) {
       const tx = db.transaction('notes', 'readwrite')
       for (const n of data.notes) {

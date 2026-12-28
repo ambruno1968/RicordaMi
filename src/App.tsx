@@ -64,7 +64,6 @@ export function App() {
     isGoogleConfigured: false,
     calendarId: null,
     driveFolderId: null,
-    serviceAccountConfigured: false,
   })
   const [loading, setLoading] = useState(true)
 
@@ -213,11 +212,9 @@ export function App() {
     try {
       const snap = await api.getCachedSnapshot()
       setGoogleStatus(snap.status)
-      setEvents(snap.events)
-      setTasks(snap.tasks)
       setNotes(snap.notes)
       setDiaryEntries(snap.diaryEntries)
-      setAttachments(enrichAttachmentsWithTaskCategories(snap.tasks, snap.attachments))
+      setAttachments(snap.attachments)
     } catch (err) {
       console.warn('Errore idratazione cache locale:', err)
     } finally {
@@ -259,33 +256,50 @@ export function App() {
             ? categoryService.syncWithDrive().catch(() => {})
             : Promise.resolve()
 
-        const [status, fetchedEvents, fetchedTasks, fetchedNotes, fetchedDiary, fetchedAttachments] = await Promise.all([
-          api.getStatus(),
-          api.getEvents(),
-          api.getTasks(),
-          api.getNotes(),
-          api.getDiaryEntries(),
-          api.getAttachments(),
-          settingsSyncPromise,
-          categoriesSyncPromise,
-        ])
+        const [statusRes, eventsRes, tasksRes, notesRes, diaryRes, attachmentsRes] =
+          await Promise.allSettled([
+            api.getStatus(),
+            api.getEvents(),
+            api.getTasks(),
+            api.getNotes(),
+            api.getDiaryEntries(),
+            api.getAttachments(),
+            settingsSyncPromise,
+            categoriesSyncPromise,
+          ])
+
+        const status = statusRes.status === 'fulfilled' ? statusRes.value : googleStatus
+        const fetchedEvents = eventsRes.status === 'fulfilled' ? eventsRes.value : null
+        const fetchedTasks = tasksRes.status === 'fulfilled' ? tasksRes.value : null
+        const fetchedNotes = notesRes.status === 'fulfilled' ? notesRes.value : null
+        const fetchedDiary = diaryRes.status === 'fulfilled' ? diaryRes.value : null
+        const fetchedAttachments = attachmentsRes.status === 'fulfilled' ? attachmentsRes.value : null
 
         setGoogleStatus(status)
-        if (eventMutationSeqRef.current === startEventSeq) {
+        if (fetchedEvents !== null && eventMutationSeqRef.current === startEventSeq) {
           setEvents(fetchedEvents)
         }
-        if (taskMutationSeqRef.current === startTaskSeq) {
+        if (fetchedTasks !== null && taskMutationSeqRef.current === startTaskSeq) {
           setTasks(fetchedTasks)
         }
-        setNotes(fetchedNotes)
-        setDiaryEntries(fetchedDiary)
-        setAttachments(enrichAttachmentsWithTaskCategories(fetchedTasks, fetchedAttachments))
+        if (fetchedNotes !== null) {
+          setNotes(fetchedNotes)
+        }
+        if (fetchedDiary !== null) {
+          setDiaryEntries(fetchedDiary)
+        }
+        if (fetchedAttachments !== null) {
+          setAttachments(enrichAttachmentsWithTaskCategories(fetchedTasks || tasks, fetchedAttachments))
+        }
+
+        const effectiveEvents = fetchedEvents ?? events
+        const effectiveTasks = fetchedTasks ?? tasks
 
         // Check upcoming event & task reminders
-        notificationService.checkReminders(fetchedEvents, fetchedTasks)
+        notificationService.checkReminders(effectiveEvents, effectiveTasks)
 
         // Apri automaticamente l'elenco scadenze se ci sono impegni/task previsti per domani (una volta per sessione)
-        const tomorrowCount = getTomorrowDeadlinesCount(fetchedEvents, fetchedTasks)
+        const tomorrowCount = getTomorrowDeadlinesCount(effectiveEvents, effectiveTasks)
         if (tomorrowCount > 0) {
           const todayKey = `ricordami_deadlines_auto_${new Date().toISOString().slice(0, 10)}`
           if (!sessionStorage.getItem(todayKey)) {
@@ -294,15 +308,21 @@ export function App() {
           }
         }
 
+        const hasCloudError =
+          (eventsRes.status === 'rejected' || tasksRes.status === 'rejected') &&
+          status.isGoogleConfigured
+
         if (showSyncIndicator) {
           const calName = status.resolvedCalendar || status.calendarId || 'Google Calendar'
           if (googleClientSide.lastAuthError) {
             setSyncNotice('Sessione Google scaduta: tocca "Google" in alto per rinnovare la sincronizzazione')
+          } else if (hasCloudError) {
+            setSyncNotice('Sincronizzazione parziale: verifica la connessione e riprova')
           } else {
             setSyncNotice(
               status.isGoogleConfigured
                 ? `Sincronizzato con Google Calendar & Drive (${calName})`
-                : 'Sincronizzato con archivio locale'
+                : 'Collega il tuo account Google per sincronizzare calendario e attività'
             )
           }
           setTimeout(() => setSyncNotice(null), 4500)
@@ -350,12 +370,12 @@ export function App() {
       const startTaskSeq = taskMutationSeqRef.current
       const startEventSeq = eventMutationSeqRef.current
       try {
-        const [evts, tks] = await Promise.all([api.getEvents(), api.getTasks()])
-        if (eventMutationSeqRef.current === startEventSeq) {
-          setEvents(evts)
+        const [evtsRes, tksRes] = await Promise.allSettled([api.getEvents(), api.getTasks()])
+        if (evtsRes.status === 'fulfilled' && eventMutationSeqRef.current === startEventSeq) {
+          setEvents(evtsRes.value)
         }
-        if (taskMutationSeqRef.current === startTaskSeq) {
-          setTasks(tks)
+        if (tksRes.status === 'fulfilled' && taskMutationSeqRef.current === startTaskSeq) {
+          setTasks(tksRes.value)
         }
       } catch {
         // fallback silenzioso
@@ -485,9 +505,17 @@ export function App() {
   }
 
   async function handleDeleteEvent(eventId: string) {
+    const target = events.find((e) => e.id === eventId)
     eventMutationSeqRef.current += 1
     setEvents((prev) => prev.filter((e) => e.id !== eventId))
-    await api.deleteEvent(eventId)
+    try {
+      await api.deleteEvent(eventId, target?.calendarId)
+    } catch (err: any) {
+      if (target) {
+        setEvents((prev) => [target, ...prev.filter((e) => e.id !== eventId)])
+      }
+      showSyncNotice(err?.message || 'Errore eliminazione evento su Google Calendar', 4000)
+    }
   }
 
   // Task handlers
@@ -511,7 +539,13 @@ export function App() {
     const nextCats = normalizeTaskCategories(normalizedTask)
     const catsChanged = !sameCategoryLists(prevCats, nextCats)
 
-    const saved = await api.saveTask(normalizedTask)
+    let saved: AppTaskItem
+    try {
+      saved = await api.saveTask(normalizedTask)
+    } catch (err: any) {
+      showSyncNotice(err?.message || 'Errore salvataggio attività nel cloud', 4000)
+      throw err
+    }
     setTasks((prev) => {
       const exists = prev.some((t) => t.id === task.id)
       if (exists) {
@@ -595,16 +629,27 @@ export function App() {
       updatedAt: nowIso,
     }
     setTasks((prev) => prev.map((t) => (t.id === taskId ? toggled : t)))
-    const saved = await api.saveTask(toggled)
-    setTasks((prev) => prev.map((t) => (t.id === taskId ? saved : t)))
+    try {
+      const saved = await api.saveTask(toggled)
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? saved : t)))
+    } catch (err: any) {
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? target : t)))
+      showSyncNotice(err?.message || 'Errore aggiornamento attività nel cloud', 4000)
+    }
   }
 
   async function executeDeleteTaskIds(taskIds: string[]) {
     if (taskIds.length === 0) return
     const idSet = new Set(taskIds)
+    const previousTasks = tasks
     taskMutationSeqRef.current += 1
     setTasks((prev) => prev.filter((t) => !idSet.has(t.id)))
-    await api.deleteTasks(taskIds)
+    try {
+      await api.deleteTasks(taskIds, previousTasks)
+    } catch (err: any) {
+      setTasks(previousTasks)
+      showSyncNotice(err?.message || 'Errore eliminazione attività nel cloud', 4000)
+    }
   }
 
   async function handleDeleteTask(taskId: string) {
@@ -653,8 +698,12 @@ export function App() {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }
-    const saved = await api.createTask(newTask)
-    setTasks((prev) => [saved, ...prev.filter((t) => t.id !== saved.id)])
+    try {
+      const saved = await api.createTask(newTask)
+      setTasks((prev) => [saved, ...prev.filter((t) => t.id !== saved.id)])
+    } catch (err: any) {
+      showSyncNotice(err?.message || 'Collega Google per aggiungere attività', 4000)
+    }
   }
 
   // Note (Post-it) handlers
@@ -773,17 +822,21 @@ export function App() {
   // Create Calendar Event from Task
   async function handleCreateCalendarEventFromTask(task: AppTaskItem) {
     if (!task.dueDate) return
-    const newEvt = await api.createEvent({
-      title: `Task: ${task.title}`,
-      description: task.description || '',
-      start: task.dueDate,
-      end: task.dueDate,
-      allDay: true,
-      category: 'lavoro',
-      attachments: task.attachments,
-    })
-    setEvents((prev) => [newEvt, ...prev])
-    alert(`Evento creato nel calendario per il ${task.dueDate}!`)
+    try {
+      const newEvt = await api.createEvent({
+        title: `Task: ${task.title}`,
+        description: task.description || '',
+        start: task.dueDate,
+        end: task.dueDate,
+        allDay: true,
+        category: 'lavoro',
+        attachments: task.attachments,
+      })
+      setEvents((prev) => [newEvt, ...prev])
+      showSyncNotice(`Evento creato nel calendario per il ${task.dueDate}!`, 3500)
+    } catch (err: any) {
+      showSyncNotice(err?.message || 'Collega Google per creare eventi nel calendario', 4000)
+    }
   }
 
   // Attachment handlers
@@ -827,8 +880,14 @@ export function App() {
       createdAt: nowIso,
       updatedAt: nowIso,
     }
-    const savedDocTask = await api.createTask(docTask)
-    setTasks((prev) => [savedDocTask, ...prev.filter((t) => t.id !== savedDocTask.id)])
+    if (googleClientSide.isConnected()) {
+      try {
+        const savedDocTask = await api.createTask(docTask)
+        setTasks((prev) => [savedDocTask, ...prev.filter((t) => t.id !== savedDocTask.id)])
+      } catch (err) {
+        console.warn('[Upload] Impossibile registrare task documento nel cloud:', err)
+      }
+    }
 
     return uploaded
   }

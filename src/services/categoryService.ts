@@ -202,18 +202,10 @@ class CategoryService {
     } catch {}
     listeners.forEach((l) => l([...this.categories]))
 
-    if (syncCloud) {
-      if (googleClientSide.isConnected()) {
-        googleClientSide.saveDriveCategories(this.buildPayload()).catch((e) => {
-          console.warn('[CategoryService] Errore salvataggio automatico categorie nel cloud:', e)
-        })
-      } else {
-        fetch('/api/categories', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(this.buildPayload()),
-        }).catch(() => {})
-      }
+    if (syncCloud && googleClientSide.isConnected()) {
+      googleClientSide.saveDriveCategories(this.buildPayload()).catch((e) => {
+        console.warn('[CategoryService] Errore salvataggio automatico categorie nel cloud:', e)
+      })
     }
   }
 
@@ -241,20 +233,7 @@ class CategoryService {
           }
         }
 
-        // Fallback a server locale (/api/categories) se in esecuzione in locale senza token browser
-        if (!cloudPayload && !driveReadFailed) {
-          try {
-            const res = await fetch('/api/categories', {
-              cache: 'no-store',
-              signal: AbortSignal.timeout(4000),
-            })
-            if (res.ok) {
-              cloudPayload = await res.json()
-            }
-          } catch {}
-        }
-
-        if (driveReadFailed) {
+        if (!googleClientSide.isConnected() || driveReadFailed) {
           return [...this.categories]
         }
 
@@ -301,12 +280,6 @@ class CategoryService {
               }
               if (googleClientSide.isConnected()) {
                 await googleClientSide.saveDriveCategories(this.buildPayload())
-              } else {
-                fetch('/api/categories', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(this.buildPayload()),
-                }).catch(() => {})
               }
               return [...this.categories]
             }

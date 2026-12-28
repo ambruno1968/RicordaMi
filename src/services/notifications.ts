@@ -6,11 +6,6 @@ export const notificationService = {
     return 'Notification' in window
   },
 
-  getPermission(): NotificationPermission {
-    if (!this.isSupported()) return 'denied'
-    return Notification.permission
-  },
-
   async requestPermission(): Promise<boolean> {
     if (!this.isSupported()) return false
     try {

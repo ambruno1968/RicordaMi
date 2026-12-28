@@ -39,40 +39,66 @@
     min-height: 100vh;
     min-height: 100dvh;
     color: #0f172a;
-    background-color: #f4f7fb;
+    background-color: #f3f6fc;
+    background-image:
+      radial-gradient(at 0% 0%, rgba(186, 230, 253, 0.45) 0px, transparent 50%),
+      radial-gradient(at 100% 0%, rgba(224, 231, 255, 0.5) 0px, transparent 48%),
+      radial-gradient(at 100% 100%, rgba(209, 250, 229, 0.35) 0px, transparent 50%),
+      radial-gradient(at 0% 100%, rgba(254, 243, 199, 0.25) 0px, transparent 45%);
+    background-attachment: fixed;
   }
 
   html.dark body {
     color: #f8fafc;
-    background-color: #090d16;
+    background-color: #080c14;
+    background-image:
+      radial-gradient(at 0% 0%, rgba(30, 58, 138, 0.24) 0px, transparent 50%),
+      radial-gradient(at 100% 0%, rgba(67, 56, 202, 0.2) 0px, transparent 48%),
+      radial-gradient(at 50% 100%, rgba(6, 78, 59, 0.14) 0px, transparent 55%);
+    background-attachment: fixed;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #4f46e5;
+    outline-offset: 2px;
   }
 }
 
-/* Crisp Panels */
+/* Frosted elevated panels */
 .glass-panel {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  box-shadow: 0 4px 20px -6px rgba(15, 23, 42, 0.08);
 }
 
 .dark .glass-panel {
-  background: #09090b;
-  border: 1px solid #27272a;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(51, 65, 85, 0.65);
+  box-shadow: 0 4px 24px -6px rgba(0, 0, 0, 0.45);
 }
 
 /* Custom scrollbars */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.45);
+  background: rgba(100, 116, 139, 0.35);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(125, 155, 205, 0.75);
+  background: rgba(79, 70, 229, 0.55);
 }
 
 /* Safe area for mobile devices / PWA */

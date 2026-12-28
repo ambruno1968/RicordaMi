@@ -67,8 +67,6 @@ const STORAGE_KEYS = {
   VOICE_FOLDER_ID: 'ricordami_voice_folder_id',
   NOTES_FOLDER_ID: 'ricordami_notes_folder_id',
   DIARY_FOLDER_ID: 'ricordami_diary_folder_id',
-  RECENT_EVENTS: 'ricordami_recent_events_v1',
-  DELETED_EVENTS: 'ricordami_deleted_events_v1',
   USER_CALENDARS_CACHE: 'ricordami_user_calendars_cache_v1',
 }
 
@@ -967,71 +965,6 @@ class GoogleClientSide {
   }
 
   // ==========================================
-  // BUFFER EVENTI RECENTI E TOMBSTONES
-  // ==========================================
-
-  private rememberRecentEvent(evt: AppCalendarEvent) {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEYS.RECENT_EVENTS)
-      const map: Record<string, { event: AppCalendarEvent; savedAt: number }> = raw
-        ? JSON.parse(raw)
-        : {}
-      const now = Date.now()
-      for (const k of Object.keys(map)) {
-        if (now - map[k].savedAt > 10 * 60 * 1000) {
-          delete map[k]
-        }
-      }
-      map[evt.id] = { event: evt, savedAt: now }
-      localStorage.setItem(STORAGE_KEYS.RECENT_EVENTS, JSON.stringify(map))
-    } catch {}
-  }
-
-  private getRecentEvents(): AppCalendarEvent[] {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEYS.RECENT_EVENTS)
-      if (!raw) return []
-      const map: Record<string, { event: AppCalendarEvent; savedAt: number }> = JSON.parse(raw)
-      const now = Date.now()
-      const valid: AppCalendarEvent[] = []
-      for (const k of Object.keys(map)) {
-        if (now - map[k].savedAt <= 10 * 60 * 1000 && map[k].event) {
-          valid.push(map[k].event)
-        }
-      }
-      return valid
-    } catch {
-      return []
-    }
-  }
-
-  private removeRecentEvent(id: string) {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEYS.RECENT_EVENTS)
-      if (raw) {
-        const map = JSON.parse(raw)
-        delete map[id]
-        localStorage.setItem(STORAGE_KEYS.RECENT_EVENTS, JSON.stringify(map))
-      }
-      const delRaw = localStorage.getItem(STORAGE_KEYS.DELETED_EVENTS)
-      const delArr: string[] = delRaw ? JSON.parse(delRaw) : []
-      if (!delArr.includes(id)) {
-        delArr.push(id)
-        localStorage.setItem(STORAGE_KEYS.DELETED_EVENTS, JSON.stringify(delArr.slice(-200)))
-      }
-    } catch {}
-  }
-
-  private getDeletedEventIds(): Set<string> {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEYS.DELETED_EVENTS)
-      return raw ? new Set(JSON.parse(raw)) : new Set()
-    } catch {
-      return new Set()
-    }
-  }
-
-  // ==========================================
   // GOOGLE CALENDAR DIRECT INTEGRATION
   // ==========================================
 
@@ -1185,10 +1118,8 @@ class GoogleClientSide {
       throw firstError
     }
 
-    const deletedIds = this.getDeletedEventIds()
-
-    const mappedEvents: AppCalendarEvent[] = allItems
-      .filter((item) => item && item.status !== 'cancelled' && !deletedIds.has(item.id))
+    return allItems
+      .filter((item) => item && item.status !== 'cancelled')
       .map((item) => {
         const isAllDay = Boolean(item.start?.date)
         const start =
@@ -1274,22 +1205,13 @@ class GoogleClientSide {
           tentative: isTentative,
         }
       })
-
-    const recentEvents = this.getRecentEvents()
-    const mappedIds = new Set(mappedEvents.map((e) => e.id))
-    for (const rec of recentEvents) {
-      if (!deletedIds.has(rec.id) && !mappedIds.has(rec.id)) {
-        mappedEvents.push(rec)
-      }
-    }
-
-    return mappedEvents
   }
 
   public async createCalendarEvent(
     eventData: Omit<AppCalendarEvent, 'id'>
   ): Promise<AppCalendarEvent> {
-    const calId = await this.resolveCalendarId()
+    // Rispetta il calendario scelto dall'utente (prima veniva sempre usato quello predefinito)
+    const calId = eventData.calendarId || (await this.resolveCalendarId())
 
     const startDateOnly = eventData.start.split('T')[0]
     const rawEndDateOnly = (eventData.end || eventData.start).split('T')[0]
@@ -1371,10 +1293,10 @@ class GoogleClientSide {
       attachments: eventData.attachments,
       googleEventId: item.id,
       calendarId: calId,
+      calendarName: eventData.calendarName,
+      calendarColor: eventData.calendarColor || this.getEffectiveCalendarColor(calId),
       tentative: Boolean(eventData.tentative),
     }
-
-    this.rememberRecentEvent(createdEvent)
     return createdEvent
   }
 
@@ -1514,8 +1436,6 @@ class GoogleClientSide {
       readOnly: eventData.readOnly,
       tentative: updatedTentative,
     }
-
-    this.rememberRecentEvent(updatedEvent)
     return updatedEvent
   }
 
@@ -1538,11 +1458,8 @@ class GoogleClientSide {
     return res.ok
   }
 
-  public async deleteCalendarEvent(id: string): Promise<boolean> {
-    this.removeRecentEvent(id)
-    const allLocal = await localDB.getAllEvents()
-    const matched = allLocal.find((e) => e.id === id)
-    const calId = matched?.calendarId || (await this.resolveCalendarId())
+  public async deleteCalendarEvent(id: string, calendarId?: string): Promise<boolean> {
+    const calId = calendarId || (await this.resolveCalendarId())
 
     const res = await this.fetchWithAuth(
       `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events/${encodeURIComponent(id)}`,
@@ -1565,7 +1482,7 @@ class GoogleClientSide {
       }
     }
 
-    return res.ok || res.status === 404
+    return res.ok || res.status === 404 || res.status === 410
   }
 
   // ==========================================
@@ -2358,138 +2275,117 @@ class GoogleClientSide {
     throw new Error(`Creazione file Drive fallita (${res.status})`)
   }
 
-  public async getDriveTasks(): Promise<AppTaskItem[] | null> {
-    try {
-      const folderId = await this.resolveTaskArchiveFolderId()
-      const parentClause = folderId ? `'${folderId}' in parents and ` : ''
-      const indexQuery = `${parentClause}name = '_tasks_index.json' and trashed = false`
-      const indexRes = await this.fetchWithAuth(
-        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(indexQuery)}&orderBy=modifiedTime%20desc&fields=files(id,name)&pageSize=5`,
+  /**
+   * Legge l'elenco delle attività dall'indice su Drive (fonte di verità multi-dispositivo).
+   * Lancia un errore in caso di problemi di rete/autorizzazione: il chiamante mantiene lo stato corrente.
+   */
+  public async getDriveTasks(): Promise<AppTaskItem[]> {
+    const folderId = await this.resolveTaskArchiveFolderId()
+    const indexQuery = `'${folderId}' in parents and name = '_tasks_index.json' and trashed = false`
+    const indexRes = await this.fetchWithAuth(
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(indexQuery)}&orderBy=modifiedTime%20desc&fields=files(id,name)&pageSize=5`,
+      { cache: 'no-store' }
+    )
+    if (!indexRes.ok) throw new Error(`Lettura indice attività fallita (${indexRes.status})`)
+
+    const indexData = await indexRes.json()
+    const indexFile = indexData.files?.[0]
+    if (indexFile?.id) {
+      const contentRes = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files/${indexFile.id}?alt=media`,
         { cache: 'no-store' }
       )
-
-      if (!indexRes.ok) return null
-
-      const indexData = await indexRes.json()
-      const indexFile = indexData.files?.[0]
-      if (indexFile?.id) {
-        const contentRes = await this.fetchWithAuth(
-          `https://www.googleapis.com/drive/v3/files/${indexFile.id}?alt=media`,
-          { cache: 'no-store' }
-        )
-        if (!contentRes.ok) return null
-        const tasks = await contentRes.json()
-        if (Array.isArray(tasks)) {
-          return tasks
-        }
-      }
-
-      if (folderId) {
-        const filesQuery = `'${folderId}' in parents and trashed = false and mimeType = 'application/json' and name != '_tasks_index.json'`
-        const filesRes = await this.fetchWithAuth(
-          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(filesQuery)}&fields=files(id,name)&pageSize=100`,
-          { cache: 'no-store' }
-        )
-
-        if (!filesRes.ok) return null
-
-        const filesData = await filesRes.json()
-        const files: any[] = filesData.files || []
-        const loadedTasks: AppTaskItem[] = []
-
-        for (const f of files) {
-          try {
-            const taskRes = await this.fetchWithAuth(
-              `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`,
-              { cache: 'no-store' }
-            )
-            if (taskRes.ok) {
-              const t = await taskRes.json()
-              if (t && t.id && t.title) {
-                loadedTasks.push(t)
-              }
-            }
-          } catch {}
-        }
-
-        loadedTasks.sort(
-          (a, b) =>
-            new Date(b.updatedAt || b.createdAt).getTime() -
-            new Date(a.updatedAt || a.createdAt).getTime()
-        )
-        return loadedTasks
-      }
-
-      return []
-    } catch (e) {
-      console.warn('[Google Drive Task Archive] Errore lettura task da Drive:', e)
-      return null
+      if (!contentRes.ok) throw new Error(`Lettura contenuto indice attività fallita (${contentRes.status})`)
+      const tasks = await contentRes.json()
+      return Array.isArray(tasks) ? tasks.filter((t) => t && t.id) : []
     }
+
+    // Nessun indice (archivio legacy): ricostruisci dai singoli file JSON delle attività
+    const filesQuery = `'${folderId}' in parents and trashed = false and mimeType = 'application/json' and name != '_tasks_index.json'`
+    const filesRes = await this.fetchWithAuth(
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(filesQuery)}&fields=files(id,name)&pageSize=200`,
+      { cache: 'no-store' }
+    )
+    if (!filesRes.ok) throw new Error(`Lettura archivio attività fallita (${filesRes.status})`)
+
+    const files: any[] = (await filesRes.json()).files || []
+    const loadedTasks: AppTaskItem[] = []
+    for (const f of files) {
+      try {
+        const taskRes = await this.fetchWithAuth(
+          `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`,
+          { cache: 'no-store' }
+        )
+        if (taskRes.ok) {
+          const t = await taskRes.json()
+          if (t && t.id && t.title) loadedTasks.push(t)
+        }
+      } catch {}
+    }
+    loadedTasks.sort(
+      (a, b) =>
+        parseTimestampMs(b.updatedAt || b.createdAt) - parseTimestampMs(a.updatedAt || a.createdAt)
+    )
+    return loadedTasks
   }
 
-  public async saveDriveTasks(
-    tasks: AppTaskItem[],
-    options?: { changedIds?: string[] }
-  ): Promise<void> {
+  /**
+   * Applica modifiche puntuali all'indice remoto rileggendolo sotto lock (read-modify-write atomico
+   * rispetto a questo dispositivo): evita di sovrascrivere con una lista obsoleta le modifiche
+   * fatte nel frattempo da altri dispositivi. Tra due versioni dello stesso task vince la più recente.
+   */
+  public applyDriveTaskChanges(upserts: AppTaskItem[], removedIds: string[] = []): Promise<AppTaskItem[]> {
     return this.withTasksLock(async () => {
-      try {
-        const folderId = await this.resolveTaskArchiveFolderId()
-        await this.uploadOrUpdateJsonFile(
-          folderId,
-          '_tasks_index.json',
-          tasks,
-          'Indice generale delle cose da fare RicordaMi'
-        )
+      const folderId = await this.resolveTaskArchiveFolderId()
+      const remote = await this.readRemoteTaskIndex(folderId)
+      const removed = new Set(removedIds)
+      const byId = new Map(remote.filter((t) => !removed.has(t.id)).map((t) => [t.id, t]))
+      const written: AppTaskItem[] = []
 
-        const changedSet = options?.changedIds ? new Set(options.changedIds) : null
-        const tasksToUpload = changedSet
-          ? tasks.filter((t) => changedSet.has(t.id))
-          : tasks
-
-        // Aggiorna i singoli file task in piccoli batch paralleli per evitare attese lunghe
-        const BATCH_SIZE = 4
-        for (let i = 0; i < tasksToUpload.length; i += BATCH_SIZE) {
-          const batch = tasksToUpload.slice(i, i + BATCH_SIZE)
-          await Promise.all(
-            batch.map((task) =>
-              this.uploadOrUpdateJsonFile(
-                folderId,
-                this.getTaskFileName(task),
-                task,
-                `Attività: ${task.title} - Scadenza: ${task.dueDate || 'Nessuna'}`,
-                `_${task.id}.json`
-              ).catch((err) => {
-                console.warn('[Google Drive Task Archive] Errore file singolo task:', task.id, err)
-              })
-            )
-          )
+      for (const t of upserts) {
+        if (removed.has(t.id)) continue
+        const existing = byId.get(t.id)
+        if (
+          existing &&
+          parseTimestampMs(existing.updatedAt || existing.createdAt) >
+            parseTimestampMs(t.updatedAt || t.createdAt)
+        ) {
+          continue
         }
-
-        if (folderId && !changedSet) {
-          const currentTaskIds = new Set(tasks.map((t) => t.id))
-          const listRes = await this.fetchWithAuth(
-            `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-              `'${folderId}' in parents and trashed = false and name != '_tasks_index.json'`
-            )}&fields=files(id,name)&pageSize=200`
-          )
-          if (listRes.ok) {
-            const listData = await listRes.json()
-            const files: any[] = listData.files || []
-            for (const f of files) {
-              const match = f.name?.match(/_([^_]+)\.json$/)
-              if (match && !currentTaskIds.has(match[1])) {
-                try {
-                  await this.fetchWithAuth(`https://www.googleapis.com/drive/v3/files/${f.id}`, {
-                    method: 'DELETE',
-                  })
-                } catch {}
-              }
-            }
-          }
-        }
-      } catch (e) {
-        console.warn('[Google Drive Task Archive] Errore salvataggio task su Drive:', e)
+        byId.set(t.id, t)
+        written.push(t)
       }
+
+      const next = Array.from(byId.values())
+      if (written.length === 0 && removed.size === 0) return next
+
+      await this.uploadOrUpdateJsonFile(
+        folderId,
+        '_tasks_index.json',
+        next,
+        'Indice generale delle cose da fare RicordaMi'
+      )
+
+      const BATCH_SIZE = 4
+      for (let i = 0; i < written.length; i += BATCH_SIZE) {
+        await Promise.all(
+          written.slice(i, i + BATCH_SIZE).map((task) =>
+            this.uploadOrUpdateJsonFile(
+              folderId,
+              this.getTaskFileName(task),
+              task,
+              `Attività: ${task.title} - Scadenza: ${task.dueDate || 'Nessuna'}`,
+              `_${task.id}.json`
+            ).catch((err) => {
+              console.warn('[Google Drive Task Archive] Errore file singolo task:', task.id, err)
+            })
+          )
+        )
+      }
+      if (removed.size > 0) {
+        await this.deleteTaskFiles(folderId, removed).catch(() => {})
+      }
+      return next
     })
   }
 
@@ -2541,10 +2437,6 @@ class GoogleClientSide {
     })
   }
 
-  public deleteDriveTask(taskId: string): Promise<boolean> {
-    return this.deleteDriveTasks([taskId])
-  }
-
   public deleteDriveTasks(taskIds: string[]): Promise<boolean> {
     const cleanIds = Array.from(new Set(taskIds.filter(Boolean)))
     if (cleanIds.length === 0) return Promise.resolve(true)
@@ -2558,48 +2450,46 @@ class GoogleClientSide {
     const idSet = new Set(taskIds)
     const folderId = await this.resolveTaskArchiveFolderId()
     const remote = await this.readRemoteTaskIndex(folderId)
-    const allTasks = remote.filter((t) => !idSet.has(t.id))
-    if (folderId) {
-      let pageToken = ''
-      const toDeleteFileIds: string[] = []
-      for (let page = 0; page < 10; page++) {
-        const searchRes = await this.fetchWithAuth(
-          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-            `'${folderId}' in parents and trashed = false`
-          )}&fields=nextPageToken,files(id,name)&pageSize=200${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`
-        )
-        if (!searchRes.ok) break
-        const data = await searchRes.json()
-        const files: any[] = data.files || []
-        for (const f of files) {
-          const match = f.name?.match(/_([^_]+)\.json$/)
-          if (match && idSet.has(match[1])) {
-            toDeleteFileIds.push(f.id)
-          }
-        }
-        pageToken = data.nextPageToken || ''
-        if (!pageToken) break
-      }
-
-      const BATCH_SIZE = 4
-      for (let i = 0; i < toDeleteFileIds.length; i += BATCH_SIZE) {
-        const batch = toDeleteFileIds.slice(i, i + BATCH_SIZE)
-        await Promise.all(
-          batch.map((fileId) =>
-            this.fetchWithAuth(`https://www.googleapis.com/drive/v3/files/${fileId}`, {
-              method: 'DELETE',
-            }).catch(() => {})
-          )
-        )
-      }
-    }
     await this.uploadOrUpdateJsonFile(
       folderId,
       '_tasks_index.json',
-      allTasks,
+      remote.filter((t) => !idSet.has(t.id)),
       'Indice generale delle cose da fare RicordaMi'
     )
+    // I singoli file sono solo un archivio leggibile: la loro rimozione non blocca l'eliminazione
+    await this.deleteTaskFiles(folderId, idSet).catch(() => {})
     return true
+  }
+
+  private async deleteTaskFiles(folderId: string, idSet: Set<string>): Promise<void> {
+    let pageToken = ''
+    const toDeleteFileIds: string[] = []
+    for (let page = 0; page < 10; page++) {
+      const searchRes = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+          `'${folderId}' in parents and trashed = false`
+        )}&fields=nextPageToken,files(id,name)&pageSize=200${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`
+      )
+      if (!searchRes.ok) break
+      const data = await searchRes.json()
+      for (const f of (data.files || []) as any[]) {
+        const match = f.name?.match(/_([^_]+)\.json$/)
+        if (match && idSet.has(match[1])) toDeleteFileIds.push(f.id)
+      }
+      pageToken = data.nextPageToken || ''
+      if (!pageToken) break
+    }
+
+    const BATCH_SIZE = 4
+    for (let i = 0; i < toDeleteFileIds.length; i += BATCH_SIZE) {
+      await Promise.all(
+        toDeleteFileIds.slice(i, i + BATCH_SIZE).map((fileId) =>
+          this.fetchWithAuth(`https://www.googleapis.com/drive/v3/files/${fileId}`, {
+            method: 'DELETE',
+          }).catch(() => {})
+        )
+      )
+    }
   }
 
   public async fetchDriveFileBlob(fileId: string, mimeType?: string): Promise<Blob | null> {
@@ -3052,8 +2942,8 @@ class GoogleClientSide {
     return task
   }
 
-  public async deleteGoogleTask(googleTaskId?: string, listId: string = '@default'): Promise<void> {
-    if (!this.isConnected() || !googleTaskId) return
+  public async deleteGoogleTask(googleTaskId?: string, listId: string = '@default'): Promise<boolean> {
+    if (!this.isConnected() || !googleTaskId) return true
     try {
       const res = await this.fetchWithAuth(
         `https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(googleTaskId)}`,
@@ -3061,35 +2951,48 @@ class GoogleClientSide {
       )
       if (res.status === 403) {
         this.lastTasksScopeMissing = true
+        return false
       }
+      return res.ok || res.status === 404 || res.status === 410
     } catch (e) {
       console.warn('[Google Tasks] Errore deleteGoogleTask:', e)
+      return false
     }
   }
 
   public async syncGoogleTasks(
-    currentTasks: AppTaskItem[],
-    deletedTaskIds?: Set<string>
-  ): Promise<{ tasks: AppTaskItem[]; changed: boolean; changedIds: string[]; scopeMissing: boolean }> {
+    currentTasks: AppTaskItem[]
+  ): Promise<{ upserts: AppTaskItem[]; removedIds: string[]; scopeMissing: boolean }> {
     if (!this.isConnected()) {
-      return { tasks: currentTasks, changed: false, changedIds: [], scopeMissing: false }
+      return { upserts: [], removedIds: [], scopeMissing: false }
     }
     try {
-      const res = await this.fetchWithAuth(
-        'https://tasks.googleapis.com/tasks/v1/lists/@default/tasks?showCompleted=true&showHidden=true&maxResults=100',
-        { cache: 'no-store' }
-      )
-      if (res.status === 403 || res.status === 401) {
-        if (res.status === 403) this.lastTasksScopeMissing = true
-        return { tasks: currentTasks, changed: false, changedIds: [], scopeMissing: res.status === 403 }
-      }
-      if (!res.ok) {
-        return { tasks: currentTasks, changed: false, changedIds: [], scopeMissing: false }
+      const remoteItems: any[] = []
+      let pageToken = ''
+      let completeFetch = true
+      for (let page = 0; page < 10; page++) {
+        const pageParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
+        const res = await this.fetchWithAuth(
+          `https://tasks.googleapis.com/tasks/v1/lists/@default/tasks?showCompleted=true&showHidden=true&maxResults=100${pageParam}`,
+          { cache: 'no-store' }
+        )
+        if (res.status === 403 || res.status === 401) {
+          if (res.status === 403) this.lastTasksScopeMissing = true
+          return { upserts: [], removedIds: [], scopeMissing: res.status === 403 }
+        }
+        if (!res.ok) {
+          return { upserts: [], removedIds: [], scopeMissing: false }
+        }
+        const data = await res.json()
+        if (Array.isArray(data?.items)) {
+          remoteItems.push(...data.items)
+        }
+        pageToken = data?.nextPageToken || ''
+        if (!pageToken) break
+        if (page === 9) completeFetch = false
       }
 
       this.lastTasksScopeMissing = false
-      const data = await res.json()
-      const remoteItems: any[] = Array.isArray(data?.items) ? data.items : []
       const remoteById = new Map<string, any>()
       for (const item of remoteItems) {
         if (item?.id && item?.title && !item?.deleted) {
@@ -3097,9 +3000,8 @@ class GoogleClientSide {
         }
       }
 
-      let changed = false
-      const changedIds: string[] = []
-      const nextTasks: AppTaskItem[] = []
+      const upserts: AppTaskItem[] = []
+      const removedIds: string[] = []
       const matchedRemoteIds = new Set<string>()
 
       for (const t of currentTasks) {
@@ -3117,9 +3019,7 @@ class GoogleClientSide {
             (gDue || '') !== (t.dueDate || '')
 
           if (differs && gUpdatedMs > tUpdatedMs) {
-            changed = true
-            changedIds.push(t.id)
-            nextTasks.push({
+            upserts.push({
               ...t,
               title: g.title || t.title,
               description: g.notes ?? t.description,
@@ -3133,21 +3033,22 @@ class GoogleClientSide {
               updatedAt: g.updated || new Date().toISOString(),
             })
           } else if (differs && tUpdatedMs > gUpdatedMs) {
-            const pushed = await this.upsertGoogleTask(t)
-            nextTasks.push(pushed)
-          } else {
-            nextTasks.push(t)
+            await this.upsertGoogleTask(t)
           }
+        } else if (t.googleTaskId && completeFetch && t.id.startsWith('gtask_')) {
+          // Attività originata da Google Tasks e rimossa lato Google
+          removedIds.push(t.id)
         } else if (!t.googleTaskId) {
           // Cerca eventuale corrispondenza per titolo per evitare duplicati al primo collegamento
           const normTitle = (t.title || '').trim().toLowerCase()
           const matchByTitle = remoteItems.find(
-            (g) => !matchedRemoteIds.has(g.id) && !g.deleted && (g.title || '').trim().toLowerCase() === normTitle
+            (g) =>
+              !matchedRemoteIds.has(g.id) &&
+              !g.deleted &&
+              (g.title || '').trim().toLowerCase() === normTitle
           )
           if (matchByTitle) {
             matchedRemoteIds.add(matchByTitle.id)
-            changed = true
-            changedIds.push(t.id)
             const gCompleted = matchByTitle.status === 'completed'
             const gDue = typeof matchByTitle.due === 'string' ? matchByTitle.due.slice(0, 10) : undefined
             const gUpdatedMs = parseTimestampMs(matchByTitle.updated)
@@ -3157,8 +3058,12 @@ class GoogleClientSide {
               googleTaskId: matchByTitle.id,
               googleTaskListId: '@default',
             }
-            if (gUpdatedMs > tUpdatedMs && (gCompleted !== Boolean(t.completed) || (matchByTitle.notes || '') !== (t.description || '') || (gDue || '') !== (t.dueDate || ''))) {
-              nextTasks.push({
+            const differs =
+              gCompleted !== Boolean(t.completed) ||
+              (matchByTitle.notes || '') !== (t.description || '') ||
+              (gDue || '') !== (t.dueDate || '')
+            if (gUpdatedMs > tUpdatedMs && differs) {
+              upserts.push({
                 ...linked,
                 description: matchByTitle.notes ?? t.description,
                 completed: gCompleted,
@@ -3170,22 +3075,18 @@ class GoogleClientSide {
                 dueDate: gDue ?? t.dueDate,
                 updatedAt: matchByTitle.updated || new Date().toISOString(),
               })
-            } else if (tUpdatedMs > gUpdatedMs && (gCompleted !== Boolean(t.completed) || (matchByTitle.notes || '') !== (t.description || '') || (gDue || '') !== (t.dueDate || ''))) {
-              const pushed = await this.upsertGoogleTask(linked)
-              nextTasks.push(pushed)
+            } else if (tUpdatedMs > gUpdatedMs && differs) {
+              await this.upsertGoogleTask(linked)
+              upserts.push(linked)
             } else {
-              nextTasks.push(linked)
+              upserts.push(linked)
             }
           } else {
             const created = await this.upsertGoogleTask(t)
             if (created.googleTaskId) {
-              changed = true
-              changedIds.push(created.id)
+              upserts.push(created)
             }
-            nextTasks.push(created)
           }
-        } else {
-          nextTasks.push(t)
         }
       }
 
@@ -3193,15 +3094,8 @@ class GoogleClientSide {
       for (const [gId, g] of remoteById.entries()) {
         if (matchedRemoteIds.has(gId)) continue
         const importedId = `gtask_${gId}`
-        if (deletedTaskIds?.has(importedId)) {
-          // Era stato eliminato localmente ma non ancora rimosso da Google Tasks: completa eliminazione
-          await this.deleteGoogleTask(gId, '@default').catch(() => {})
-          continue
-        }
-        changed = true
-        changedIds.push(importedId)
         const gIsCompleted = g.status === 'completed'
-        nextTasks.push({
+        upserts.push({
           id: importedId,
           googleTaskId: gId,
           googleTaskListId: '@default',
@@ -3216,10 +3110,10 @@ class GoogleClientSide {
         })
       }
 
-      return { tasks: nextTasks, changed, changedIds, scopeMissing: false }
+      return { upserts, removedIds, scopeMissing: false }
     } catch (e) {
       console.warn('[Google Tasks] Errore syncGoogleTasks:', e)
-      return { tasks: currentTasks, changed: false, changedIds: [], scopeMissing: false }
+      return { upserts: [], removedIds: [], scopeMissing: false }
     }
   }
 }

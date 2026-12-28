@@ -87,7 +87,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       {/* Desktop & Tablet Top Navbar — Fissa in alto */}
-      <header className="shrink-0 z-40 bg-white dark:bg-black border-b border-slate-200 dark:border-zinc-800 shadow-xs transition-colors duration-200 safe-top safe-x">
+      <header className="shrink-0 z-40 bg-white/85 dark:bg-zinc-950/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-zinc-800/80 shadow-xs transition-colors duration-200 safe-top safe-x">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-18 flex items-center justify-between gap-2">
           {/* Brand Logo con apertura wiki al click */}
           <div
@@ -109,13 +109,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Center Navigation Pills (Desktop/Tablet) */}
-          <nav className="hidden lg:flex items-center space-x-1 bg-slate-100 dark:bg-zinc-900 p-1 rounded-xl border border-slate-200 dark:border-zinc-800">
+          <nav className="hidden lg:flex items-center space-x-1 bg-slate-100/80 dark:bg-zinc-900/80 backdrop-blur-md p-1 rounded-2xl border border-slate-200/80 dark:border-zinc-800/80 shadow-inner">
             <button
               onClick={() => onSelectView('calendar')}
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition-all duration-150 cursor-pointer ${
                 currentView === 'calendar'
-                  ? 'bg-indigo-600 text-white shadow-xs font-extrabold'
-                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-800'
+                  ? 'bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-sm shadow-indigo-500/30 font-extrabold'
+                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/90 dark:hover:bg-zinc-800'
               }`}
             >
               <CalendarDays className={`w-4 h-4 ${currentView === 'calendar' ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'}`} />
@@ -124,10 +124,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => onSelectView('diary')}
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition-all duration-150 cursor-pointer ${
                 currentView === 'diary'
-                  ? 'bg-rose-600 text-white shadow-xs font-extrabold'
-                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-800'
+                  ? 'bg-gradient-to-r from-rose-600 to-pink-500 text-white shadow-sm shadow-rose-500/30 font-extrabold'
+                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/90 dark:hover:bg-zinc-800'
               }`}
             >
               <BookHeart className={`w-4 h-4 ${currentView === 'diary' ? 'text-white' : 'text-rose-600 dark:text-rose-400'}`} />
@@ -141,10 +141,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => onSelectView('tasks')}
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-sm font-bold transition relative cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition-all duration-150 relative cursor-pointer ${
                 currentView === 'tasks'
-                  ? 'bg-emerald-600 text-white shadow-xs font-extrabold'
-                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-800'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-500 text-white shadow-sm shadow-emerald-500/30 font-extrabold'
+                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/90 dark:hover:bg-zinc-800'
               }`}
             >
               <CheckSquare className={`w-4 h-4 ${currentView === 'tasks' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
@@ -158,10 +158,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => onSelectView('notes')}
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition-all duration-150 cursor-pointer ${
                 currentView === 'notes'
-                  ? 'bg-amber-500 text-slate-950 shadow-xs font-extrabold'
-                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-800'
+                  ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm shadow-amber-500/30 font-extrabold'
+                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/90 dark:hover:bg-zinc-800'
               }`}
             >
               <StickyNote className={`w-4 h-4 ${currentView === 'notes' ? 'text-slate-950' : 'text-amber-500'}`} />
@@ -175,10 +175,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => onSelectView('attachments')}
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-sm font-bold transition-all duration-150 cursor-pointer ${
                 currentView === 'attachments'
-                  ? 'bg-violet-600 text-white shadow-xs font-extrabold'
-                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-zinc-800'
+                  ? 'bg-gradient-to-r from-violet-600 to-purple-500 text-white shadow-sm shadow-violet-500/30 font-extrabold'
+                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/90 dark:hover:bg-zinc-800'
               }`}
             >
               <Paperclip className={`w-4 h-4 ${currentView === 'attachments' ? 'text-white' : 'text-violet-600 dark:text-violet-400'}`} />

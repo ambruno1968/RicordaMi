@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.10.0'
+export const APP_VERSION = 'v1.11.0'
 
 export interface AppCredits {
   appName: string
@@ -24,8 +24,8 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.10.0',
-  releaseDate: '18 Dicembre 2026',
+  version: '1.11.0',
+  releaseDate: '28 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
   description:
@@ -35,6 +35,18 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.11.0',
+    date: '28/12/2026',
+    title: 'Sync Cloud-Only (Calendario & Task), Pulizia Dead Code & Restyling Grafico',
+    type: 'minor',
+    changes: [
+      'Calendario e attività (Task) sono ora esclusivamente cloud-only (Google Calendar, Google Drive e Google Tasks), eliminando copie locali obsolete e conflitti multi-dispositivo.',
+      'Risolti bug di sincronizzazione su Google Tasks (paginazione completa, propagazione eliminazioni, rollback su errori e applyDriveTaskChanges atomico).',
+      'Rimosso dead code e asset non più utilizzati (file di template Vite, fallback /api non usati, store IndexedDB events/tasks obsoleti).',
+      'Migliorata la grafica con sfondo pastello sfumato, barra di navigazione traslucida frosted-glass, pillole attive con gradiente e focus ring migliorati.',
+    ],
+  },
   {
     version: '1.10.0',
     date: '18/12/2026',
