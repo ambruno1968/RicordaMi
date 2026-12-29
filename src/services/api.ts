@@ -174,6 +174,60 @@ async function reserveNextDocNumber(requested?: number): Promise<number> {
   }
 }
 
+async function assignMissingDocNumbers(
+  items: UploadedAttachment[],
+  syncToDrive: boolean
+): Promise<UploadedAttachment[]> {
+  const missing = items
+    .filter((a) => !a.docNumber || !Number.isFinite(a.docNumber) || a.docNumber <= 0)
+    .sort((a, b) => (a.createdTime || '').localeCompare(b.createdTime || ''))
+
+  if (missing.length === 0) return items
+
+  let nextNum = Math.max(getNextDocNumber(items), lastReservedDocNumber + 1)
+  const assignedMap = new Map<string, number>()
+
+  for (const att of missing) {
+    assignedMap.set(att.id, nextNum)
+    nextNum++
+  }
+  lastReservedDocNumber = nextNum - 1
+
+  const updated = items.map((att) => {
+    const newNum = assignedMap.get(att.id)
+    if (!newNum) return att
+    return {
+      ...att,
+      docNumber: newNum,
+      storageFormat: att.storageFormat || ('digitale' as const),
+    }
+  })
+
+  await localDB.saveAttachments(updated)
+
+  if (syncToDrive && googleClientSide.isConnected()) {
+    for (const att of updated) {
+      if (!assignedMap.has(att.id) || att.id.startsWith('local_file_')) continue
+      googleClientSide
+        .updateDriveFileMetadata(att.id, {
+          categories: att.categories || [],
+          title: att.title,
+          note: att.note,
+          date: att.date || att.createdTime?.slice(0, 10),
+          docNumber: att.docNumber,
+          docType: att.docType,
+          storageFormat: att.storageFormat || 'digitale',
+          hasFile: att.hasFile,
+        })
+        .catch((err) => {
+          console.warn('[Google Drive] Backfill ID documento fallito:', att.id, err)
+        })
+    }
+  }
+
+  return updated
+}
+
 export const api = {
   /**
    * Snapshot istantaneo dalla cache locale per un avvio immediato dell'app.
@@ -531,7 +585,9 @@ export const api = {
     const rawLocalFiles = await localDB.getAllAttachments()
     const localFiles = rawLocalFiles.filter((f) => isRealAttachment(f) && !deletedIds.has(f.id))
 
-    if (!googleClientSide.isConnected()) return localFiles
+    if (!googleClientSide.isConnected()) {
+      return assignMissingDocNumbers(localFiles, false)
+    }
 
     try {
       // 1. Completa eventuali eliminazioni rimaste in sospeso su Google Drive
@@ -583,8 +639,7 @@ export const api = {
           merged.push(lf)
         }
       }
-      await localDB.saveAttachments(merged)
-      return merged
+      return assignMissingDocNumbers(merged, true)
     } catch (e) {
       console.warn('Errore lettura file Google Drive:', e)
       return localFiles

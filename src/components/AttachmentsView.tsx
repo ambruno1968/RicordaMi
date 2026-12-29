@@ -141,18 +141,26 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
     setIsSavingDetails(true)
     try {
       const parsedNum = editDocNumber.trim() ? Number(editDocNumber) : undefined
-      await onUpdateAttachmentDetails(editingAttId, {
+      const updatesPayload: {
+        title?: string
+        note?: string
+        date?: string
+        docNumber?: number
+        docType?: string
+        storageFormat?: DocumentStorageFormat
+        categories?: string[]
+      } = {
         title: editTitle,
         note: editNote,
         date: editDate,
-        docNumber:
-          parsedNum && Number.isFinite(parsedNum) && parsedNum > 0
-            ? Math.floor(parsedNum)
-            : undefined,
         docType: editDocType,
         storageFormat: editStorageFormat,
         categories: editCats,
-      })
+      }
+      if (parsedNum && Number.isFinite(parsedNum) && parsedNum > 0) {
+        updatesPayload.docNumber = Math.floor(parsedNum)
+      }
+      await onUpdateAttachmentDetails(editingAttId, updatesPayload)
       setEditingAttId(null)
     } finally {
       setIsSavingDetails(false)

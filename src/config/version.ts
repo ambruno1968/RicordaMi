@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.12.1'
+export const APP_VERSION = 'v1.12.2'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.12.1',
+  version: '1.12.2',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.12.2',
+    date: '29/12/2026',
+    title: 'Assegnazione Automatica ID ai Documenti Esistenti & Protezione in Modifica',
+    type: 'patch',
+    changes: [
+      'Assegnato automaticamente un ID sequenziale (#001, #002...) in ordine cronologico a tutti i documenti già presenti privi di ID, salvandolo in locale e su Google Drive.',
+      'Protetto il campo ID in modifica: salvare i dettagli senza modificare l\'ID non lo azzera mai.',
+    ],
+  },
   {
     version: '1.12.1',
     date: '29/12/2026',
