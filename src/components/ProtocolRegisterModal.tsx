@@ -148,22 +148,6 @@ export const ProtocolRegisterModal: React.FC<ProtocolRegisterModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <div className="hidden sm:flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700 mr-1">
-              {(['all', 'cartaceo', 'digitale'] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setFormatFilter(f)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                    formatFilter === f
-                      ? 'bg-violet-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  {f === 'all' ? 'Tutti' : f === 'cartaceo' ? 'Cartacei' : 'Digitali'}
-                </button>
-              ))}
-            </div>
             <button
               type="button"
               onClick={handleExportCsv}
@@ -171,7 +155,7 @@ export const ProtocolRegisterModal: React.FC<ProtocolRegisterModalProps> = ({
               title="Esporta CSV (apribile in Excel / Google Fogli)"
             >
               <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">CSV</span>
+              <span>CSV</span>
             </button>
             <button
               type="button"
@@ -180,7 +164,7 @@ export const ProtocolRegisterModal: React.FC<ProtocolRegisterModalProps> = ({
               title="Stampa o salva come PDF"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Stampa / PDF</span>
+              <span>Stampa</span>
             </button>
             <button
               type="button"
@@ -192,8 +176,93 @@ export const ProtocolRegisterModal: React.FC<ProtocolRegisterModalProps> = ({
           </div>
         </div>
 
-        {/* Table */}
-        <div className="flex-1 overflow-auto">
+        {/* Barra filtri formato (visibile anche su cellulare) */}
+        <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1 bg-slate-200/70 dark:bg-slate-800 p-0.5 rounded-xl">
+            {(['all', 'cartaceo', 'digitale'] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFormatFilter(f)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  formatFilter === f
+                    ? 'bg-violet-600 text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700'
+                }`}
+              >
+                {f === 'all' ? 'Tutti' : f === 'cartaceo' ? 'Cartacei' : 'Digitali'}
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            {rows.length} doc.
+          </span>
+        </div>
+
+        {/* Elenco compatto su cellulare */}
+        <div className="flex-1 overflow-auto sm:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {rows.length === 0 ? (
+            <p className="px-4 py-10 text-center text-xs text-slate-400">
+              Nessun documento da mostrare.
+            </p>
+          ) : (
+            rows.map((att) => {
+              const expStatus = getExpiryStatus(att.expiryDate)
+              const isPaper = att.storageFormat === 'cartaceo'
+              return (
+                <button
+                  key={att.id}
+                  type="button"
+                  onClick={() => {
+                    if (onSelectDocument) {
+                      onClose()
+                      onSelectDocument(att)
+                    }
+                  }}
+                  className="w-full text-left px-4 py-3 hover:bg-purple-50/60 dark:hover:bg-slate-800/60 transition space-y-1 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-extrabold text-violet-700 dark:text-violet-300">
+                      {formatDocId(att.docNumber, att.date || att.createdTime) || '—'}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                        isPaper
+                          ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700'
+                          : 'bg-sky-50 text-sky-900 border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800'
+                      }`}
+                    >
+                      {isPaper ? 'Cartaceo' : 'Digitale'}
+                    </span>
+                  </div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {att.title || att.name}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    {att.docType && <span className="font-semibold text-purple-700 dark:text-purple-300">{att.docType}</span>}
+                    <span>{formatDateSafe(att.date || att.createdTime)}</span>
+                    {att.expiryDate && (
+                      <span
+                        className={`font-bold ${
+                          expStatus?.state === 'expired'
+                            ? 'text-rose-600 dark:text-rose-300'
+                            : expStatus?.state === 'soon'
+                              ? 'text-amber-600 dark:text-amber-300'
+                              : ''
+                        }`}
+                      >
+                        Scad. {formatDateSafe(att.expiryDate)}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              )
+            })
+          )}
+        </div>
+
+        {/* Table desktop/tablet */}
+        <div className="hidden sm:block flex-1 overflow-auto">
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 z-10">
               <tr>

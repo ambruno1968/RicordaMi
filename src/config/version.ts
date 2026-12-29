@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.0.0'
+export const APP_VERSION = 'v2.0.1'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.0.0',
+  version: '2.0.1',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.0.1',
+    date: '29/12/2026',
+    title: 'Fix Mobile: Home Oggi, Pulsante Scansiona Fotocamera & Registro Responsive',
+    type: 'patch',
+    changes: [
+      'Aggiunto il tasto Home ("Oggi") nella barra inferiore mobile (6 tab compatte: Oggi, Agenda, Diario, Task, Note, Doc.).',
+      'Aggiunto il pulsante "Scansiona" (fotocamera mobile capture="environment") nel popup Nuovo Documento e reso sempre chiaro il suggerimento/tasto "Compila con Gemini AI".',
+      'Reso sempre visibile il pulsante "Registro" su cellulare e aggiunta la vista a schede compatte nel Registro Protocollo per smartphone.',
+    ],
+  },
   {
     version: '2.0.0',
     date: '29/12/2026',

@@ -440,43 +440,55 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Mobile & Tablet Bottom Navigation Bar */}
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-black border-t border-slate-200 dark:border-zinc-800 safe-bottom safe-x shadow-lg">
-        <div className="grid grid-cols-5 py-1.5 px-1 gap-1">
+        <div className="grid grid-cols-6 py-1.5 px-0.5 gap-0.5">
+          <button
+            onClick={() => onSelectView('today')}
+            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[10px] font-bold transition ${
+              currentView === 'today'
+                ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white font-extrabold'
+                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
+            }`}
+          >
+            <Home className="w-4 h-4 mb-0.5" />
+            <span>Oggi</span>
+          </button>
+
           <button
             onClick={() => onSelectView('calendar')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-bold transition ${
+            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[10px] font-bold transition ${
               currentView === 'calendar'
                 ? 'bg-indigo-600 text-white font-extrabold'
                 : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
             }`}
           >
-            <CalendarDays className="w-5 h-5 mb-0.5" />
+            <CalendarDays className="w-4 h-4 mb-0.5" />
             <span>Agenda</span>
           </button>
 
           <button
             onClick={() => onSelectView('diary')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-bold transition ${
+            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[10px] font-bold transition ${
               currentView === 'diary'
                 ? 'bg-rose-600 text-white font-extrabold'
                 : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
             }`}
           >
-            <BookHeart className="w-5 h-5 mb-0.5" />
+            <BookHeart className="w-4 h-4 mb-0.5" />
             <span>Diario</span>
           </button>
 
           <button
             onClick={() => onSelectView('tasks')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-bold transition relative ${
+            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[10px] font-bold transition relative ${
               currentView === 'tasks'
                 ? 'bg-emerald-600 text-white font-extrabold'
                 : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
             }`}
           >
             <div className="relative">
-              <CheckSquare className="w-5 h-5 mb-0.5" />
+              <CheckSquare className="w-4 h-4 mb-0.5" />
               {tasksPendingCount > 0 && (
-                <span className="absolute -top-1 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-emerald-500 text-white text-[10px] flex items-center justify-center font-bold">
+                <span className="absolute -top-1 -right-2.5 min-w-[15px] h-3.5 px-0.5 rounded-full bg-emerald-500 text-white text-[9px] flex items-center justify-center font-bold">
                   {tasksPendingCount}
                 </span>
               )}
@@ -486,26 +498,26 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={() => onSelectView('notes')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-bold transition ${
+            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[10px] font-bold transition ${
               currentView === 'notes'
                 ? 'bg-amber-500 text-slate-950 font-extrabold'
                 : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
             }`}
           >
-            <StickyNote className="w-5 h-5 mb-0.5" />
+            <StickyNote className="w-4 h-4 mb-0.5" />
             <span>Note</span>
           </button>
 
           <button
             onClick={() => onSelectView('attachments')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-bold transition ${
+            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[10px] font-bold transition ${
               currentView === 'attachments'
                 ? 'bg-violet-600 text-white font-extrabold'
                 : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
             }`}
           >
-            <Paperclip className="w-5 h-5 mb-0.5" />
-            <span>Documenti</span>
+            <Paperclip className="w-4 h-4 mb-0.5" />
+            <span>Doc.</span>
           </button>
         </div>
       </div>

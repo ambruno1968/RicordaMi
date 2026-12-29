@@ -297,7 +297,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
             title="Apri Registro Protocollo stampabile ed esportabile CSV"
           >
             <TableProperties className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
-            <span className="hidden sm:inline">Registro</span>
+            <span>Registro</span>
           </button>
           <button
             type="button"

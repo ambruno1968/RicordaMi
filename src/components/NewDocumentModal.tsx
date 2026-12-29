@@ -10,6 +10,7 @@ import {
   Hash,
   Trash2,
   Sparkles,
+  Camera,
 } from 'lucide-react'
 import type { DocumentStorageFormat, UploadedAttachment } from '../types/attachment.ts'
 import { formatDocId, getNextDocNumber } from '../types/attachment.ts'
@@ -61,6 +62,7 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
   const [aiStatus, setAiStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const cameraInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!isOpen) return
@@ -292,15 +294,32 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
           {/* Tipologia di documento (con gestione manuale) */}
           <DocumentTypePicker value={docType} onChange={setDocType} />
 
-          {/* Area Trascinamento / Selezione file */}
+          {/* Area Trascinamento / Selezione / Scansione Fotocamera */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                File documento
+                File documento / Scanner
               </label>
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                {storageFormat === 'cartaceo' ? 'Facoltativo' : 'Consigliato'}
-              </span>
+              <button
+                type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-100 hover:bg-violet-200 dark:bg-violet-950/70 dark:hover:bg-violet-900/70 text-violet-900 dark:text-violet-200 border border-violet-300 dark:border-violet-700 text-xs font-extrabold transition cursor-pointer"
+                title="Scatta una foto con la fotocamera per scansionare il documento"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>Scansiona</span>
+              </button>
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={(e) => {
+                  addFiles(e.target.files)
+                  e.target.value = ''
+                }}
+                className="sr-only"
+              />
             </div>
             <div
               onClick={() => fileInputRef.current?.click()}
@@ -382,11 +401,11 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
                   </div>
                 ))}
 
-                {geminiService.hasApiKey() &&
-                  (files[0].type.startsWith('image/') ||
-                    files[0].type === 'application/pdf' ||
-                    /\.(pdf|jpe?g|png|webp)$/i.test(files[0].name)) && (
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                {(files[0].type.startsWith('image/') ||
+                  files[0].type === 'application/pdf' ||
+                  /\.(pdf|jpe?g|png|webp)$/i.test(files[0].name)) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    {geminiService.hasApiKey() ? (
                       <button
                         type="button"
                         disabled={isAnalyzingAi}
@@ -400,13 +419,19 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
                         )}
                         <span>{isAnalyzingAi ? 'Lettura AI in corso...' : 'Compila con Gemini AI'}</span>
                       </button>
-                      {aiStatus && (
-                        <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 truncate">
-                          {aiStatus}
-                        </span>
-                      )}
-                    </div>
-                  )}
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                        <span>Per OCR automatico, imposta la Gemini API Key nell&apos;assistente AI</span>
+                      </span>
+                    )}
+                    {aiStatus && (
+                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 truncate">
+                        {aiStatus}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
