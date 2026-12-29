@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.13.1'
+export const APP_VERSION = 'v1.13.2'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.13.1',
+  version: '1.13.2',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.13.2',
+    date: '29/12/2026',
+    title: 'Nuova Icona & Logo App "Clean Light"',
+    type: 'patch',
+    changes: [
+      'Rinnovate tutte le icone PWA (logo barra superiore, 192px, 512px, maskable Android, Apple Touch Icon, brand logo e favicon SVG) con il nuovo stile minimale Clean Light (sfondo crema, testata corallo e nastro spunta "R" blu).',
+      'Aggiornati i parametri cache-busting ?v=1.13.2 per forzare l\'aggiornamento dell\'icona sui dispositivi.',
+    ],
+  },
   {
     version: '1.13.1',
     date: '29/12/2026',
