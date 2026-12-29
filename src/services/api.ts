@@ -1,6 +1,6 @@
 import type { AppCalendarEvent } from '../types/event.ts'
 import type { AppTaskItem } from '../types/task.ts'
-import { getNextDocNumber, type UploadedAttachment } from '../types/attachment.ts'
+import { formatDocId, getNextDocNumber, type UploadedAttachment } from '../types/attachment.ts'
 import type { AppNoteItem } from '../types/note.ts'
 import type { AppDiaryEntry } from '../types/diary.ts'
 import { localDB } from './db.ts'
@@ -448,14 +448,15 @@ export const api = {
     const cleanTitle = meta.title.trim() || 'Documento senza titolo'
     const resolvedFormat: 'cartaceo' | 'digitale' = meta.storageFormat || 'digitale'
     const resolvedNumber = await reserveNextDocNumber(meta.docNumber)
-    const numPrefix = `ID_${String(resolvedNumber).padStart(3, '0')}_`
+    const formattedProtocol = formatDocId(resolvedNumber, meta.date)
+    const numPrefix = `${formattedProtocol.replace('/', '-')}_`
     const safeSlug = cleanTitle
       .replace(/[^a-zA-Z0-9_-]+/g, '_')
       .replace(/^_+|_+$/g, '')
       .slice(0, 48)
     const fileName = `${numPrefix}${safeSlug || 'documento'}.txt`
     const summaryLines = [
-      `ID Documento: #${String(resolvedNumber).padStart(3, '0')}`,
+      `Protocollo ID: ${formattedProtocol}`,
       `Titolo: ${cleanTitle}`,
       meta.docType ? `Tipologia: ${meta.docType}` : '',
       `Formato: ${resolvedFormat === 'cartaceo' ? 'Cartaceo' : 'Digitale'}`,

@@ -22,7 +22,7 @@ import type { AppCalendarEvent } from './types/event.ts'
 import type { AppTaskItem } from './types/task.ts'
 import type { AppNoteItem, NoteColor } from './types/note.ts'
 import type { AppDiaryEntry } from './types/diary.ts'
-import type { UploadedAttachment } from './types/attachment.ts'
+import { formatDocId, type UploadedAttachment } from './types/attachment.ts'
 import { exportEventsToIcs } from './utils/ics.ts'
 import { api, clearAppCaches, type GoogleStatus } from './services/api.ts'
 import { googleClientSide } from './services/googleClientSide.ts'
@@ -858,7 +858,7 @@ export function App() {
     // Collega automaticamente l'inserimento come TASK eseguito "Documento caricato" all'agenda del giorno (Diario)
     const docDate = uploaded.date || new Date().toISOString().slice(0, 10)
     const docLabel = uploaded.title || uploaded.name
-    const docIdTag = uploaded.docNumber ? `#${String(uploaded.docNumber).padStart(3, '0')} ` : ''
+    const docIdTag = uploaded.docNumber ? `${formatDocId(uploaded.docNumber, docDate)} ` : ''
     const nowIso = new Date().toISOString()
     const docTask: AppTaskItem = {
       id: `task_doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,

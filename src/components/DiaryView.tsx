@@ -713,9 +713,9 @@ export const DiaryView: React.FC<DiaryViewProps> = ({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          {formatDocId(att.docNumber) && (
+                          {formatDocId(att.docNumber, att.date || att.createdTime) && (
                             <span className="inline-flex items-center text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-violet-100 text-violet-900 border border-violet-300 dark:bg-violet-950/70 dark:text-violet-200 dark:border-violet-700 font-mono shrink-0">
-                              {formatDocId(att.docNumber)}
+                              {formatDocId(att.docNumber, att.date || att.createdTime)}
                             </span>
                           )}
                           <p className="text-sm font-extrabold text-slate-900 dark:text-white truncate">

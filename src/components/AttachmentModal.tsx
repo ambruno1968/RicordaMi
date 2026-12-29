@@ -213,9 +213,9 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
             </div>
             <div className="min-w-0 truncate">
               <div className="flex items-center gap-2 flex-wrap">
-                {formatDocId(attachment.docNumber) && (
+                {formatDocId(attachment.docNumber, attachment.date || attachment.createdTime) && (
                   <span className="inline-flex items-center text-xs font-extrabold px-2 py-0.5 rounded-md bg-violet-100 text-violet-900 border border-violet-300 dark:bg-violet-950/70 dark:text-violet-200 dark:border-violet-700 font-mono shrink-0">
-                    {formatDocId(attachment.docNumber)}
+                    {formatDocId(attachment.docNumber, attachment.date || attachment.createdTime)}
                   </span>
                 )}
                 <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate">
@@ -278,9 +278,9 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
 
         {/* Barra metadati completi (ID, Formato, Tipologia, Data, Origine, Categorie) */}
         <div className="px-4 py-2 sm:px-6 bg-slate-50/90 dark:bg-slate-900/90 border-b border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center gap-1.5 text-xs shrink-0">
-          {formatDocId(attachment.docNumber) && (
+          {formatDocId(attachment.docNumber, attachment.date || attachment.createdTime) && (
             <span className="inline-flex items-center font-extrabold px-2 py-0.5 rounded-md bg-violet-100 text-violet-900 border border-violet-300 dark:bg-violet-950/70 dark:text-violet-200 dark:border-violet-700 font-mono">
-              ID {formatDocId(attachment.docNumber)}
+              ID {formatDocId(attachment.docNumber, attachment.date || attachment.createdTime)}
             </span>
           )}
           <span

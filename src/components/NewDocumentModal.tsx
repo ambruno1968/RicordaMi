@@ -173,7 +173,7 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
                 />
               </div>
               <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1">
-                Riferimento: <span className="font-extrabold text-violet-700 dark:text-violet-300">{formatDocId(docNumber)}</span>
+                Riferimento: <span className="font-extrabold text-violet-700 dark:text-violet-300">{formatDocId(docNumber, date)}</span>
               </p>
             </div>
 
@@ -324,7 +324,7 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
                         </p>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
                           {formatFileSize(file.size)}
-                          {files.length > 1 ? ` • ID ${formatDocId(docNumber + idx)}` : ''}
+                          {files.length > 1 ? ` • ID ${formatDocId(docNumber + idx, date)}` : ''}
                         </p>
                       </div>
                     </div>

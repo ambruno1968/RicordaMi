@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.12.3'
+export const APP_VERSION = 'v1.12.4'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.12.3',
+  version: '1.12.4',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.12.4',
+    date: '29/12/2026',
+    title: 'Formato ID Protocollo Anno/Numero (XX/XXXXX)',
+    type: 'patch',
+    changes: [
+      'Aggiornato il formato dell\'ID sequenziale dei documenti in stile protocollo anno/numero XX/XXXXX (es. 26/00001) ricavato dalla data del documento.',
+      'Applicato il nuovo formato in elenco Documenti, anteprima, popup Nuovo Documento, Diario, ricerca e nomi file delle schede cartacee.',
+    ],
+  },
   {
     version: '1.12.3',
     date: '29/12/2026',

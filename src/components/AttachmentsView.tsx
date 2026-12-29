@@ -235,7 +235,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
       const matchesNote = (att.note || '').toLowerCase().includes(q)
       const matchesDocType = (att.docType || '').toLowerCase().includes(q)
       const matchesFormat = effectiveFormat.includes(q)
-      const formattedId = formatDocId(att.docNumber).toLowerCase()
+      const formattedId = formatDocId(att.docNumber, att.date || att.createdTime).toLowerCase()
       const matchesId =
         Boolean(formattedId) &&
         (formattedId.includes(q) || String(att.docNumber || '').includes(q))
@@ -421,7 +421,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cerca ID (#001), titolo, tipologia..."
+              placeholder="Cerca ID (26/00001), titolo, tipologia..."
               className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-400 font-medium"
             />
           </div>
@@ -450,7 +450,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
             const hasCustomTitle = Boolean(att.title && att.title.trim())
             const isPaper = att.storageFormat === 'cartaceo'
             const hasActualFile = att.hasFile !== false
-            const formattedId = formatDocId(att.docNumber)
+            const formattedId = formatDocId(att.docNumber, att.date || att.createdTime)
 
             return (
               <div

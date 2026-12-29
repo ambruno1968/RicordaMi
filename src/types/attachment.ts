@@ -21,9 +21,21 @@ export interface UploadedAttachment {
   categories?: string[]
 }
 
-export function formatDocId(docNumber?: number): string {
+export function formatDocId(docNumber?: number, dateOrYear?: string | number): string {
   if (!docNumber || docNumber <= 0 || !Number.isFinite(docNumber)) return ''
-  return `#${String(Math.floor(docNumber)).padStart(3, '0')}`
+  let year = new Date().getFullYear()
+  if (typeof dateOrYear === 'number' && Number.isFinite(dateOrYear) && dateOrYear >= 1900) {
+    year = Math.floor(dateOrYear)
+  } else if (typeof dateOrYear === 'string' && dateOrYear.trim()) {
+    const match = dateOrYear.trim().match(/^(\d{4})/)
+    if (match) {
+      const parsed = Number(match[1])
+      if (parsed >= 1900 && parsed <= 9999) year = parsed
+    }
+  }
+  const yy = String(year % 100).padStart(2, '0')
+  const seq = String(Math.floor(docNumber)).padStart(5, '0')
+  return `${yy}/${seq}`
 }
 
 export function getNextDocNumber(attachments: UploadedAttachment[]): number {
