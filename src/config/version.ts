@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.0.3'
+export const APP_VERSION = 'v2.0.4'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.0.3',
+  version: '2.0.4',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.0.4',
+    date: '29/12/2026',
+    title: 'Fix Allegati da Task/Eventi Sempre Visibili in Documenti & Deduzione Origine',
+    type: 'patch',
+    changes: [
+      'Garantito che ogni allegato collegato a un Task o a un Evento compaia sempre nella sezione Documenti anche se non ancora restituito dalla query Drive.',
+      'Deduzione automatica dell\'icona origine (Task o Agenda) anche per gli allegati caricati in precedenza.',
+    ],
+  },
   {
     version: '2.0.3',
     date: '29/12/2026',

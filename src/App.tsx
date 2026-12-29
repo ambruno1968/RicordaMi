@@ -200,31 +200,99 @@ export function App() {
 
   function enrichAttachmentsWithTaskCategories(
     fetchedTasks: AppTaskItem[],
-    fetchedAttachments: UploadedAttachment[]
+    fetchedAttachments: UploadedAttachment[],
+    fetchedEvents: AppCalendarEvent[] = []
   ): UploadedAttachment[] {
     const taskCatByAttId = new Map<string, string[]>()
+    const inferredSourceByAttId = new Map<string, 'task' | 'agenda'>()
+    const existingIds = new Set(fetchedAttachments.map((a) => a.id))
+    const missingFromDrive: UploadedAttachment[] = []
+
     for (const t of fetchedTasks) {
       const tCats = normalizeTaskCategories(t)
-      if (tCats.length > 0 && Array.isArray(t.attachments)) {
-        for (const att of t.attachments) {
-          if (att?.id && !taskCatByAttId.has(att.id)) {
-            taskCatByAttId.set(att.id, tCats)
-          }
+      if (!Array.isArray(t.attachments)) continue
+      for (const att of t.attachments) {
+        if (!att?.id) continue
+        if (!inferredSourceByAttId.has(att.id)) inferredSourceByAttId.set(att.id, 'task')
+        if (tCats.length > 0 && !taskCatByAttId.has(att.id)) {
+          taskCatByAttId.set(att.id, tCats)
+        }
+        if (!existingIds.has(att.id)) {
+          existingIds.add(att.id)
+          missingFromDrive.push({
+            id: att.id,
+            name: att.name,
+            title: att.title,
+            note: att.note,
+            date: (t.dueDate || t.createdAt || new Date().toISOString()).slice(0, 10),
+            storageFormat: 'digitale',
+            hasFile: true,
+            source: 'task',
+            mimeType: att.mimeType || 'application/octet-stream',
+            size: Number(att.size || 0),
+            webViewLink: att.webViewLink,
+            webContentLink: att.webContentLink,
+            createdTime: t.createdAt || new Date().toISOString(),
+            isLocal: Boolean(att.isLocal),
+            categories: tCats,
+            category: tCats.length > 0 ? tCats.join(',') : undefined,
+          })
         }
       }
     }
-    return fetchedAttachments.map((att) => {
+
+    for (const ev of fetchedEvents) {
+      const evCats = ev.category ? [ev.category] : []
+      if (!Array.isArray(ev.attachments)) continue
+      for (const att of ev.attachments) {
+        if (!att?.id) continue
+        if (!inferredSourceByAttId.has(att.id)) inferredSourceByAttId.set(att.id, 'agenda')
+        if (evCats.length > 0 && !taskCatByAttId.has(att.id)) {
+          taskCatByAttId.set(att.id, evCats)
+        }
+        if (!existingIds.has(att.id)) {
+          existingIds.add(att.id)
+          missingFromDrive.push({
+            id: att.id,
+            name: att.name,
+            title: att.title,
+            note: att.note,
+            date: (ev.start || new Date().toISOString()).slice(0, 10),
+            storageFormat: 'digitale',
+            hasFile: true,
+            source: 'agenda',
+            mimeType: att.mimeType || 'application/octet-stream',
+            size: Number(att.size || 0),
+            webViewLink: att.webViewLink,
+            webContentLink: att.webContentLink,
+            createdTime: ev.start || new Date().toISOString(),
+            isLocal: Boolean(att.isLocal),
+            categories: evCats,
+            category: evCats.length > 0 ? evCats.join(',') : undefined,
+          })
+        }
+      }
+    }
+
+    const enriched = fetchedAttachments.map((att) => {
       const existingCats = Array.isArray(att.categories) ? att.categories : []
-      if (existingCats.length === 0 && taskCatByAttId.has(att.id)) {
-        const inherited = taskCatByAttId.get(att.id)!
+      const inferredSource = att.source || inferredSourceByAttId.get(att.id)
+      const nextCats =
+        existingCats.length === 0 && taskCatByAttId.has(att.id)
+          ? taskCatByAttId.get(att.id)!
+          : existingCats
+      if (nextCats !== existingCats || inferredSource !== att.source) {
         return {
           ...att,
-          categories: inherited,
-          category: inherited.join(','),
+          source: inferredSource,
+          categories: nextCats,
+          category: nextCats.length > 0 ? nextCats.join(',') : undefined,
         }
       }
       return att
     })
+
+    return missingFromDrive.length > 0 ? [...missingFromDrive, ...enriched] : enriched
   }
 
   async function hydrateFromLocalCache() {
@@ -311,7 +379,13 @@ export function App() {
           setDiaryEntries(fetchedDiary)
         }
         if (fetchedAttachments !== null) {
-          setAttachments(enrichAttachmentsWithTaskCategories(fetchedTasks || tasks, fetchedAttachments))
+          setAttachments(
+            enrichAttachmentsWithTaskCategories(
+              fetchedTasks || tasks,
+              fetchedAttachments,
+              fetchedEvents || events
+            )
+          )
         }
 
         const effectiveEvents = fetchedEvents ?? events
