@@ -64,6 +64,7 @@ const STORAGE_KEYS = {
   FOLDER_ID: 'ricordami_resolved_folder_id',
   TASK_FOLDER_ID: 'ricordami_task_folder_id',
   ATTACHMENTS_FOLDER_ID: 'ricordami_attachments_folder_id',
+  PREVIEWS_FOLDER_ID: 'ricordami_previews_folder_id',
   VOICE_FOLDER_ID: 'ricordami_voice_folder_id',
   NOTES_FOLDER_ID: 'ricordami_notes_folder_id',
   DIARY_FOLDER_ID: 'ricordami_diary_folder_id',
@@ -104,6 +105,7 @@ class GoogleClientSide {
   private cachedFolderId: string | null = null
   private cachedTaskFolderId: string | null = null
   private cachedAttachmentsFolderId: string | null = null
+  private cachedPreviewsFolderId: string | null = null
   private cachedVoiceFolderId: string | null = null
   private cachedNotesFolderId: string | null = null
   private cachedDiaryFolderId: string | null = null
@@ -126,6 +128,7 @@ class GoogleClientSide {
       this.cachedFolderId = localStorage.getItem(STORAGE_KEYS.FOLDER_ID)
       this.cachedTaskFolderId = localStorage.getItem(STORAGE_KEYS.TASK_FOLDER_ID)
       this.cachedAttachmentsFolderId = localStorage.getItem(STORAGE_KEYS.ATTACHMENTS_FOLDER_ID)
+      this.cachedPreviewsFolderId = localStorage.getItem(STORAGE_KEYS.PREVIEWS_FOLDER_ID)
       this.cachedVoiceFolderId = localStorage.getItem(STORAGE_KEYS.VOICE_FOLDER_ID)
       this.cachedNotesFolderId = localStorage.getItem(STORAGE_KEYS.NOTES_FOLDER_ID)
       this.cachedDiaryFolderId = localStorage.getItem(STORAGE_KEYS.DIARY_FOLDER_ID)
@@ -1636,6 +1639,7 @@ class GoogleClientSide {
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
       hasFile?: boolean
+      previewId?: string
     }
   ): { description: string; appProperties: Record<string, string> } {
     const cleanCats = categories.filter((c) => c && c.trim().length > 0)
@@ -1670,6 +1674,9 @@ class GoogleClientSide {
       if (docMeta.hasFile !== undefined) {
         appProperties.ricordami_no_file = docMeta.hasFile ? '0' : '1'
       }
+      if (docMeta.previewId !== undefined) {
+        appProperties.ricordami_preview_id = docMeta.previewId.trim()
+      }
     }
 
     return { description, appProperties }
@@ -1686,6 +1693,7 @@ class GoogleClientSide {
     docType?: string
     storageFormat?: 'cartaceo' | 'digitale'
     hasFile?: boolean
+    previewId?: string
   } {
     const date = appProperties?.ricordami_date?.trim() || undefined
     const rawNum = appProperties?.ricordami_doc_num
@@ -1696,7 +1704,8 @@ class GoogleClientSide {
     const storageFormat: 'cartaceo' | 'digitale' | undefined =
       rawFormat === 'cartaceo' || rawFormat === 'digitale' ? rawFormat : undefined
     const hasFile = appProperties?.ricordami_no_file === '1' ? false : true
-    const extraMeta = { date, docNumber, docType, storageFormat, hasFile }
+    const previewId = appProperties?.ricordami_preview_id?.trim() || undefined
+    const extraMeta = { date, docNumber, docType, storageFormat, hasFile, previewId }
 
     const rawDesc = description || ''
     if (!rawDesc.trim()) return extraMeta
@@ -1818,6 +1827,91 @@ class GoogleClientSide {
     )
     this.cachedAttachmentsFolderId = id
     return id
+  }
+
+  public async resolvePreviewsArchiveFolderId(): Promise<string> {
+    if (this.cachedPreviewsFolderId) return this.cachedPreviewsFolderId
+    const id = await this.resolveSubfolderId(
+      'Archivio_Anteprime',
+      STORAGE_KEYS.PREVIEWS_FOLDER_ID,
+      'Anteprime leggere immagini per caricamento e sincronizzazione veloce AppRicordami'
+    )
+    this.cachedPreviewsFolderId = id
+    return id
+  }
+
+  public async uploadPreviewFile(
+    previewBlob: Blob,
+    originalId: string,
+    originalName: string
+  ): Promise<string | null> {
+    try {
+      const folderId = await this.resolvePreviewsArchiveFolderId()
+      const boundary = '-------RICORDAMIPREVIEW' + Math.random().toString(36).substring(2)
+      const delimiter = `\r\n--${boundary}\r\n`
+      const closeDelim = `\r\n--${boundary}--`
+      const fileName = `preview_${originalId}.jpg`
+
+      const metadata: Record<string, any> = {
+        name: fileName,
+        mimeType: 'image/jpeg',
+        description: `Anteprima leggera di ${originalName}`,
+        appProperties: {
+          ricordami_is_preview: '1',
+          ricordami_original_id: originalId,
+        },
+      }
+      if (folderId) {
+        metadata.parents = [folderId]
+      }
+
+      const metadataPart = new Blob(
+        [
+          delimiter,
+          'Content-Type: application/json; charset=UTF-8\r\n\r\n',
+          JSON.stringify(metadata),
+          delimiter,
+          'Content-Type: image/jpeg\r\n\r\n',
+        ],
+        { type: 'text/plain' }
+      )
+      const endPart = new Blob([closeDelim], { type: 'text/plain' })
+      const body = new Blob([metadataPart, previewBlob, endPart])
+
+      const res = await this.fetchWithAuth(
+        'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+          body,
+        }
+      )
+      if (!res.ok) return null
+      const data = await res.json()
+      return data?.id || null
+    } catch (e) {
+      console.warn('[Google Drive] Upload anteprima leggera fallito:', e)
+      return null
+    }
+  }
+
+  public async setDriveFilePreviewId(fileId: string, previewId: string): Promise<void> {
+    try {
+      await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            appProperties: {
+              ricordami_preview_id: previewId,
+            },
+          }),
+        }
+      )
+    } catch (e) {
+      console.warn('[Google Drive] Collegamento previewId fallito:', e)
+    }
   }
 
   public async resolveVoiceNotesArchiveFolderId(): Promise<string> {
@@ -1947,6 +2041,7 @@ class GoogleClientSide {
       docType: parsedMeta.docType ?? (meta?.docType?.trim() || undefined),
       storageFormat: parsedMeta.storageFormat ?? meta?.storageFormat ?? 'digitale',
       hasFile: parsedMeta.hasFile !== undefined ? parsedMeta.hasFile : effectiveHasFile,
+      previewId: parsedMeta.previewId,
       mimeType: uploaded.mimeType || file.type,
       size: Number(uploaded.size || file.size),
       webViewLink: uploaded.webViewLink || `https://drive.google.com/file/d/${uploaded.id}/view`,
@@ -2152,6 +2247,7 @@ class GoogleClientSide {
         docType: meta.docType,
         storageFormat: meta.storageFormat || 'digitale',
         hasFile: meta.hasFile !== false,
+        previewId: meta.previewId,
         mimeType: f.mimeType,
         size: Number(f.size || 0),
         webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
@@ -2606,6 +2702,7 @@ class GoogleClientSide {
     this.cachedFolderId = null
     this.cachedTaskFolderId = null
     this.cachedAttachmentsFolderId = null
+    this.cachedPreviewsFolderId = null
     this.cachedVoiceFolderId = null
     this.cachedNotesFolderId = null
     this.cachedDiaryFolderId = null
@@ -2616,6 +2713,7 @@ class GoogleClientSide {
       localStorage.removeItem(STORAGE_KEYS.FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.TASK_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.ATTACHMENTS_FOLDER_ID)
+      localStorage.removeItem(STORAGE_KEYS.PREVIEWS_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.VOICE_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.NOTES_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.DIARY_FOLDER_ID)

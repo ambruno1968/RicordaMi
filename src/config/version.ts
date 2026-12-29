@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.13.2'
+export const APP_VERSION = 'v1.14.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.13.2',
+  version: '1.14.0',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.14.0',
+    date: '29/12/2026',
+    title: 'Sottocartella Archivio_Anteprime & Download Originale ad Alta Definizione',
+    type: 'minor',
+    changes: [
+      'Aggiunta la sottocartella dedicata "Archivio_Anteprime" in AppRicordami su Google Drive per salvare miniature JPEG leggere (~15-30 KB, max 480px) di tutte le immagini caricate.',
+      'In anteprima e sincronizzazione viene caricata e salvata in cache solo l\'anteprima leggera; il pulsante "Scarica" recupera sempre il file originale ad alta definizione da Archivio_Allegati.',
+      'Generazione automatica dell\'anteprima in background anche per le immagini già caricate in passato ed eliminazione automatica della miniatura quando si cancella l\'originale.',
+    ],
+  },
   {
     version: '1.13.2',
     date: '29/12/2026',

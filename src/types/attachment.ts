@@ -10,6 +10,7 @@ export interface UploadedAttachment {
   docType?: string // Tipologia di documento (gestita manualmente)
   storageFormat?: DocumentStorageFormat // 'cartaceo' | 'digitale'
   hasFile?: boolean // false per documenti cartacei salvati solo come scheda (senza file allegato)
+  previewId?: string // ID file anteprima leggera salvata in Archivio_Anteprime su Google Drive
   mimeType: string
   size: number
   webViewLink?: string

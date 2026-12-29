@@ -19,6 +19,7 @@ import {
   Hash,
 } from 'lucide-react'
 import { localDB } from '../services/db.ts'
+import { api } from '../services/api.ts'
 import { googleClientSide } from '../services/googleClientSide.ts'
 import { categoryService } from '../services/categoryService.ts'
 import { CategoryPicker } from './CategoryPicker.tsx'
@@ -30,6 +31,7 @@ import {
   getFileTypeCategory,
   isTextFormat,
   dataUrlToBlob,
+  blobToDataUrl,
 } from '../utils/file.ts'
 
 interface AttachmentModalProps {
@@ -43,6 +45,7 @@ interface AttachmentModalProps {
     docNumber?: number
     docType?: string
     storageFormat?: DocumentStorageFormat
+    previewId?: string
     mimeType: string
     size: number
     url?: string
@@ -75,6 +78,8 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null)
   const [textContent, setTextContent] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [isPreviewOnly, setIsPreviewOnly] = useState(false)
+  const [downloadingOriginal, setDownloadingOriginal] = useState(false)
   const [isEditingMeta, setIsEditingMeta] = useState(false)
   const [editTitle, setEditTitle] = useState(attachment?.title || '')
   const [editNote, setEditNote] = useState(attachment?.note || '')
@@ -94,6 +99,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
     setPreviewUrl(null)
     setDownloadUrl(null)
     setTextContent(null)
+    setIsPreviewOnly(false)
     setEditTitle(attachment.title || '')
     setEditNote(attachment.note || '')
     setEditDate(attachment.date || attachment.createdTime?.slice(0, 10) || new Date().toISOString().slice(0, 10))
@@ -113,7 +119,47 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
     async function loadData() {
       let blob: Blob | null = null
 
-      // 1. Prova prima dalla cache locale IndexedDB
+      // 1. Per le immagini, prova prima l'anteprima leggera (cache locale o Archivio_Anteprime su Drive)
+      if (category === 'image' && attachment?.id) {
+        const cachedPreview = await localDB.getCachedFileData(`preview_${attachment.id}`)
+        if (cachedPreview?.dataUrl) {
+          const previewBlob = dataUrlToBlob(cachedPreview.dataUrl)
+          if (previewBlob && isMounted) {
+            createdObjectUrl = URL.createObjectURL(previewBlob)
+            setPreviewUrl(createdObjectUrl)
+            setIsPreviewOnly(isDriveFile)
+            if (!isDriveFile) setDownloadUrl(createdObjectUrl)
+            setLoading(false)
+            return
+          }
+        }
+
+        if (isDriveFile && attachment.previewId && googleClientSide.isConnected()) {
+          const previewBlob = await googleClientSide.fetchDriveFileBlob(
+            attachment.previewId,
+            'image/jpeg'
+          )
+          if (previewBlob && isMounted) {
+            createdObjectUrl = URL.createObjectURL(previewBlob)
+            setPreviewUrl(createdObjectUrl)
+            setIsPreviewOnly(true)
+            setLoading(false)
+            blobToDataUrl(previewBlob)
+              .then((dataUrl) =>
+                localDB.cacheFileData(
+                  `preview_${attachment.id}`,
+                  `preview_${attachment.id}.jpg`,
+                  'image/jpeg',
+                  dataUrl
+                )
+              )
+              .catch(() => {})
+            return
+          }
+        }
+      }
+
+      // 2. Prova dalla cache locale IndexedDB (originale)
       if (attachment?.id) {
         const cached = await localDB.getCachedFileData(attachment.id)
         if (cached?.dataUrl) {
@@ -125,13 +171,17 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
         }
       }
 
-      // 2. Se non in cache ed è su Google Drive, scarica il Blob autenticato in memoria (evita export=download!)
+      // 3. Se non in cache ed è su Google Drive, scarica il Blob autenticato in memoria (evita export=download!)
       if (!blob && isDriveFile && googleClientSide.isConnected() && attachment?.id) {
         const effectiveMime =
           category === 'pdf'
             ? 'application/pdf'
             : attachment.mimeType || 'application/octet-stream'
         blob = await googleClientSide.fetchDriveFileBlob(attachment.id, effectiveMime)
+        // Per immagini già presenti senza anteprima, genera e salva la miniatura leggera in background
+        if (blob && category === 'image' && !attachment.previewId) {
+          api.ensureImagePreview(attachment, blob).catch(() => {})
+        }
       }
 
       if (!isMounted) return
@@ -160,7 +210,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
         return
       }
 
-      // 3. Fallback URL locale o Drive /preview (senza mai usare webContentLink come src di iframe!)
+      // 4. Fallback URL locale o Drive /preview (senza mai usare webContentLink come src di iframe!)
       if (isDriveFile && (category === 'pdf' || category === 'doc')) {
         setPreviewUrl(`https://drive.google.com/file/d/${attachment!.id}/preview`)
         setDownloadUrl(attachment?.webContentLink || attachment?.webViewLink || null)
@@ -256,7 +306,50 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
               </a>
             )}
 
-            {downloadUrl && (
+            {isPreviewOnly && isDriveFile ? (
+              <button
+                type="button"
+                disabled={downloadingOriginal}
+                onClick={async () => {
+                  setDownloadingOriginal(true)
+                  try {
+                    const cachedOrig = await localDB.getCachedFileData(attachment.id)
+                    let origBlob = cachedOrig?.dataUrl ? dataUrlToBlob(cachedOrig.dataUrl) : null
+                    if (!origBlob && googleClientSide.isConnected()) {
+                      origBlob = await googleClientSide.fetchDriveFileBlob(
+                        attachment.id,
+                        attachment.mimeType || 'application/octet-stream'
+                      )
+                    }
+                    if (origBlob) {
+                      const url = URL.createObjectURL(origBlob)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = attachment.name
+                      document.body.appendChild(a)
+                      a.click()
+                      a.remove()
+                      setTimeout(() => URL.revokeObjectURL(url), 1000)
+                    } else if (attachment.webContentLink || attachment.webViewLink) {
+                      window.open(attachment.webContentLink || attachment.webViewLink, '_blank')
+                    }
+                  } finally {
+                    setDownloadingOriginal(false)
+                  }
+                }}
+                className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 rounded-xl transition border border-indigo-200 cursor-pointer disabled:opacity-60"
+                title="Scarica il file originale ad alta definizione"
+              >
+                {downloadingOriginal ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden sm:inline">
+                  {downloadingOriginal ? 'Scarico...' : 'Scarica'}
+                </span>
+              </button>
+            ) : downloadUrl ? (
               <a
                 href={downloadUrl}
                 download={attachment.name}
@@ -265,7 +358,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
                 <Download className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Scarica</span>
               </a>
-            )}
+            ) : null}
 
             <button
               onClick={onClose}
@@ -500,11 +593,18 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
               <p className="text-xs font-bold">Caricamento anteprima...</p>
             </div>
           ) : category === 'image' && previewUrl ? (
-            <img
-              src={previewUrl}
-              alt={attachment.name}
-              className="max-w-full max-h-[68dvh] object-contain rounded-2xl shadow-md"
-            />
+            <div className="flex flex-col items-center gap-2 max-w-full">
+              <img
+                src={previewUrl}
+                alt={attachment.name}
+                className="max-w-full max-h-[65dvh] object-contain rounded-2xl shadow-md"
+              />
+              {isPreviewOnly && (
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-white/80 dark:bg-slate-800/80 px-2.5 py-1 rounded-full border border-slate-200/80 dark:border-slate-700">
+                  Anteprima leggera • Premi <strong>Scarica</strong> per l&apos;originale ({formatFileSize(attachment.size)})
+                </span>
+              )}
+            </div>
           ) : category === 'pdf' && previewUrl ? (
             <div className="w-full h-[68dvh] flex flex-col">
               <iframe

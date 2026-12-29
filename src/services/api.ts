@@ -5,6 +5,11 @@ import type { AppNoteItem } from '../types/note.ts'
 import type { AppDiaryEntry } from '../types/diary.ts'
 import { localDB } from './db.ts'
 import { googleClientSide, type GoogleUserInfo } from './googleClientSide.ts'
+import {
+  blobToDataUrl,
+  generateImagePreviewBlob,
+  getFileTypeCategory,
+} from '../utils/file.ts'
 
 export interface GoogleStatus {
   isOnline: boolean
@@ -385,7 +390,11 @@ export const api = {
     const cleanDocType = meta?.docType?.trim() || undefined
     const cleanFormat: 'cartaceo' | 'digitale' = meta?.storageFormat || 'digitale'
     const effectiveHasFile = meta?.hasFile !== undefined ? meta.hasFile : true
-    const dataUrl = effectiveHasFile ? await readFileAsDataUrl(file) : ''
+    const isImage = effectiveHasFile && getFileTypeCategory(file.type, file.name) === 'image'
+
+    // Per le immagini generiamo subito un'anteprima leggerissima (~15-30 KB) da salvare in Archivio_Anteprime
+    const previewBlob = isImage ? await generateImagePreviewBlob(file, 480, 0.65) : null
+    const previewDataUrl = previewBlob ? await blobToDataUrl(previewBlob).catch(() => '') : ''
 
     if (googleClientSide.isConnected()) {
       try {
@@ -398,16 +407,39 @@ export const api = {
           storageFormat: cleanFormat,
           hasFile: effectiveHasFile,
         })
-        await localDB.saveAttachment(driveAttachment)
-        if (effectiveHasFile && dataUrl) {
+
+        // Carica l'anteprima leggera in Archivio_Anteprime e collegala al file originale
+        if (previewBlob) {
+          const previewId = await googleClientSide.uploadPreviewFile(
+            previewBlob,
+            driveAttachment.id,
+            file.name
+          )
+          if (previewId) {
+            driveAttachment.previewId = previewId
+            googleClientSide.setDriveFilePreviewId(driveAttachment.id, previewId).catch(() => {})
+          }
+          if (previewDataUrl) {
+            await localDB.cacheFileData(
+              `preview_${driveAttachment.id}`,
+              `preview_${driveAttachment.id}.jpg`,
+              'image/jpeg',
+              previewDataUrl
+            )
+          }
+        } else if (effectiveHasFile) {
+          const dataUrl = await readFileAsDataUrl(file)
           await localDB.cacheFileData(driveAttachment.id, file.name, file.type, dataUrl)
         }
+
+        await localDB.saveAttachment(driveAttachment)
         return driveAttachment
       } catch (err) {
         console.warn('[Google Drive] Upload diretto fallito, salvataggio locale:', err)
       }
     }
 
+    const dataUrl = effectiveHasFile ? await readFileAsDataUrl(file) : ''
     const localId = `local_file_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`
     const localAttachment: UploadedAttachment = {
       id: localId,
@@ -430,6 +462,14 @@ export const api = {
     await localDB.saveAttachment(localAttachment)
     if (effectiveHasFile && dataUrl) {
       await localDB.cacheFileData(localId, file.name, file.type, dataUrl)
+    }
+    if (previewDataUrl) {
+      await localDB.cacheFileData(
+        `preview_${localId}`,
+        `preview_${localId}.jpg`,
+        'image/jpeg',
+        previewDataUrl
+      )
     }
     return localAttachment
   },
@@ -627,6 +667,7 @@ export const api = {
             docType: df.docType || loc?.docType,
             storageFormat: df.storageFormat || loc?.storageFormat || 'digitale',
             hasFile: df.hasFile !== undefined ? df.hasFile : loc?.hasFile !== false,
+            previewId: df.previewId || loc?.previewId,
             categories: mergedCats,
             category: mergedCats && mergedCats.length > 0 ? mergedCats.join(',') : undefined,
           }
@@ -647,9 +688,15 @@ export const api = {
     }
   },
 
-  // Elimina un allegato fisicamente da Google Drive e dalla cache locale
+  // Elimina un allegato fisicamente da Google Drive (inclusa eventuale anteprima) e dalla cache locale
   async deleteAttachment(id: string): Promise<boolean> {
     if (!id) return false
+
+    let existingPreviewId: string | undefined
+    try {
+      const allLocal = await localDB.getAllAttachments()
+      existingPreviewId = allLocal.find((a) => a.id === id)?.previewId
+    } catch {}
 
     markAttachmentAsDeleted(id)
     await localDB.deleteAttachment(id)
@@ -658,12 +705,53 @@ export const api = {
       unmarkAttachmentAsDeleted(id)
     } else if (googleClientSide.isConnected()) {
       try {
+        if (existingPreviewId) {
+          googleClientSide.deleteDriveFile(existingPreviewId).catch(() => {})
+        }
         if (await googleClientSide.deleteDriveFile(id)) unmarkAttachmentAsDeleted(id)
       } catch (e) {
         console.warn('[API] Errore cancellazione file da Google Drive (verrà ritentata):', e)
       }
     }
     return true
+  },
+
+  /**
+   * Crea e collega in background un'anteprima leggera in Archivio_Anteprime per un'immagine già presente senza previewId.
+   */
+  async ensureImagePreview(
+    att: { id: string; name: string; previewId?: string; isLocal?: boolean },
+    sourceBlob: Blob
+  ): Promise<string | null> {
+    if (att.previewId || !att.id) return att.previewId || null
+    try {
+      const previewBlob = await generateImagePreviewBlob(sourceBlob, 480, 0.65)
+      if (!previewBlob) return null
+      const previewDataUrl = await blobToDataUrl(previewBlob).catch(() => '')
+      if (previewDataUrl) {
+        await localDB.cacheFileData(
+          `preview_${att.id}`,
+          `preview_${att.id}.jpg`,
+          'image/jpeg',
+          previewDataUrl
+        )
+      }
+      if (!att.isLocal && !att.id.startsWith('local_file_') && googleClientSide.isConnected()) {
+        const previewId = await googleClientSide.uploadPreviewFile(previewBlob, att.id, att.name)
+        if (previewId) {
+          await googleClientSide.setDriveFilePreviewId(att.id, previewId)
+          const allLocal = await localDB.getAllAttachments()
+          const existing = allLocal.find((a) => a.id === att.id)
+          if (existing) {
+            await localDB.saveAttachment({ ...existing, previewId })
+          }
+          return previewId
+        }
+      }
+    } catch (err) {
+      console.warn('[API] Creazione anteprima in background fallita:', err)
+    }
+    return null
   },
 
   // ==========================================

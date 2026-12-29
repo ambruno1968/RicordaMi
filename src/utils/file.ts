@@ -82,3 +82,73 @@ export function dataUrlToBlob(dataUrl: string): Blob | null {
   }
 }
 
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(reader.error || new Error('Errore lettura Blob'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+/**
+ * Genera una miniatura JPEG molto leggera (~15-30 KB, max 480px) per un'immagine ad alta definizione.
+ * Utile per anteprime veloci e sincronizzazione leggera mantenendo l'originale intatto per la stampa/download.
+ */
+export function generateImagePreviewBlob(
+  source: File | Blob,
+  maxSize = 480,
+  quality = 0.65
+): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined' || typeof Image === 'undefined') {
+      resolve(null)
+      return
+    }
+    const objectUrl = URL.createObjectURL(source)
+    const img = new Image()
+    img.onload = () => {
+      try {
+        URL.revokeObjectURL(objectUrl)
+        const srcW = img.naturalWidth || img.width
+        const srcH = img.naturalHeight || img.height
+        if (!srcW || !srcH) {
+          resolve(null)
+          return
+        }
+        const scale = Math.min(1, maxSize / Math.max(srcW, srcH))
+        const targetW = Math.max(1, Math.round(srcW * scale))
+        const targetH = Math.max(1, Math.round(srcH * scale))
+
+        const canvas = document.createElement('canvas')
+        canvas.width = targetW
+        canvas.height = targetH
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          resolve(null)
+          return
+        }
+        // Sfondo bianco per PNG con trasparenza salvati come JPEG
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, targetW, targetH)
+        ctx.drawImage(img, 0, 0, targetW, targetH)
+
+        canvas.toBlob(
+          (blob) => {
+            resolve(blob || null)
+          },
+          'image/jpeg',
+          quality
+        )
+      } catch {
+        resolve(null)
+      }
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl)
+      resolve(null)
+    }
+    img.src = objectUrl
+  })
+}
+
