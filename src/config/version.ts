@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.12.2'
+export const APP_VERSION = 'v1.12.3'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.12.2',
+  version: '1.12.3',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.12.3',
+    date: '29/12/2026',
+    title: 'Modifica Completa Metadati in Anteprima & Categorie nell\'Elenco Compatto',
+    type: 'patch',
+    changes: [
+      'Espanso il pulsante "Dettagli" nell\'anteprima documento per modificare direttamente ID sequenziale, formato Digitale/Cartaceo, data, titolo, nota, tipologia e categorie.',
+      'Aggiunti i badge compatti delle categorie su ogni riga dell\'elenco Documenti.',
+    ],
+  },
   {
     version: '1.12.2',
     date: '29/12/2026',

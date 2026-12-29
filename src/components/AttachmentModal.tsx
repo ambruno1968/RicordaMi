@@ -16,10 +16,13 @@ import {
   Archive,
   Monitor,
   Calendar,
+  Hash,
 } from 'lucide-react'
 import { localDB } from '../services/db.ts'
 import { googleClientSide } from '../services/googleClientSide.ts'
 import { categoryService } from '../services/categoryService.ts'
+import { CategoryPicker } from './CategoryPicker.tsx'
+import { DocumentTypePicker } from './DocumentTypePicker.tsx'
 import { formatDocId, type DocumentStorageFormat } from '../types/attachment.ts'
 import { formatDateSafe } from '../utils/date.ts'
 import {
@@ -51,7 +54,15 @@ interface AttachmentModalProps {
   onClose: () => void
   onUpdateDetails?: (
     id: string,
-    updates: { title?: string; note?: string; date?: string; categories?: string[] }
+    updates: {
+      title?: string
+      note?: string
+      date?: string
+      docNumber?: number
+      docType?: string
+      storageFormat?: DocumentStorageFormat
+      categories?: string[]
+    }
   ) => Promise<void>
 }
 
@@ -67,6 +78,11 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
   const [isEditingMeta, setIsEditingMeta] = useState(false)
   const [editTitle, setEditTitle] = useState(attachment?.title || '')
   const [editNote, setEditNote] = useState(attachment?.note || '')
+  const [editDate, setEditDate] = useState('')
+  const [editDocNumber, setEditDocNumber] = useState('')
+  const [editDocType, setEditDocType] = useState('')
+  const [editStorageFormat, setEditStorageFormat] = useState<DocumentStorageFormat>('digitale')
+  const [editCategories, setEditCategories] = useState<string[]>([])
   const [savingMeta, setSavingMeta] = useState(false)
 
   useEffect(() => {
@@ -80,6 +96,11 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
     setTextContent(null)
     setEditTitle(attachment.title || '')
     setEditNote(attachment.note || '')
+    setEditDate(attachment.date || attachment.createdTime?.slice(0, 10) || new Date().toISOString().slice(0, 10))
+    setEditDocNumber(attachment.docNumber ? String(attachment.docNumber) : '')
+    setEditDocType(attachment.docType || '')
+    setEditStorageFormat(attachment.storageFormat || 'digitale')
+    setEditCategories(Array.isArray(attachment.categories) ? attachment.categories : [])
     setIsEditingMeta(false)
 
     const category = getFileTypeCategory(attachment.mimeType, attachment.name)
@@ -216,10 +237,10 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
                 type="button"
                 onClick={() => setIsEditingMeta((v) => !v)}
                 className="flex items-center space-x-1.5 px-3 py-1.5 text-xs sm:text-sm font-bold text-purple-950 dark:text-purple-200 bg-[#efe6fd] dark:bg-purple-950/60 hover:bg-[#e3d4fc] border border-purple-200 dark:border-purple-800 rounded-xl transition cursor-pointer"
-                title="Modifica Titolo e Nota di questo allegato"
+                title="Modifica tutti i dettagli del documento"
               >
                 <Pencil className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Titolo &amp; Nota</span>
+                <span className="hidden sm:inline">Dettagli</span>
               </button>
             )}
             {attachment.webViewLink && (
@@ -316,30 +337,112 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
             })}
         </div>
 
-        {/* Barra Titolo / Nota modificabile o consultabile sotto l'intestazione */}
+        {/* Pannello modifica completa metadati del documento */}
         {isEditingMeta && onUpdateDetails ? (
-          <div className="px-4 py-3.5 sm:px-6 bg-[#faf7ff] dark:bg-slate-800/80 border-b border-purple-200/70 dark:border-slate-700 space-y-2.5 shrink-0">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <input
-                type="text"
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                placeholder="Titolo allegato..."
-                className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
-              />
-              <input
-                type="text"
-                value={editNote}
-                onChange={(e) => setEditNote(e.target.value)}
-                placeholder="Nota descrittiva..."
-                className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-400"
-              />
+          <div className="px-4 py-3.5 sm:px-6 bg-[#faf7ff] dark:bg-slate-800/90 border-b border-purple-200/70 dark:border-slate-700 space-y-3 shrink-0 max-h-[55dvh] overflow-y-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div className="sm:col-span-3">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 mb-1">
+                  ID Sequenziale
+                </label>
+                <div className="relative flex items-center">
+                  <Hash className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 absolute left-2.5 pointer-events-none" />
+                  <input
+                    type="number"
+                    min={1}
+                    value={editDocNumber}
+                    onChange={(e) => setEditDocNumber(e.target.value)}
+                    placeholder="Auto"
+                    className="w-full pl-7 pr-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-violet-200 dark:border-violet-800 text-xs font-extrabold text-violet-900 dark:text-violet-200 outline-none focus:ring-2 focus:ring-violet-400"
+                  />
+                </div>
+              </div>
+
+              <div className="sm:col-span-5">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 mb-1">
+                  Formato
+                </label>
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => setEditStorageFormat('digitale')}
+                    className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                      editStorageFormat === 'digitale'
+                        ? 'bg-violet-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Monitor className="w-3.5 h-3.5" />
+                    <span>Digitale</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditStorageFormat('cartaceo')}
+                    className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                      editStorageFormat === 'cartaceo'
+                        ? 'bg-amber-500 text-slate-950 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    <span>Cartaceo</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="sm:col-span-4">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 mb-1">
+                  Data
+                </label>
+                <input
+                  type="date"
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
+                />
+              </div>
             </div>
-            <div className="flex justify-end gap-2">
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 mb-1">
+                  Titolo
+                </label>
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  placeholder="Titolo documento..."
+                  className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 mb-1">
+                  Nota / Dove si trova
+                </label>
+                <input
+                  type="text"
+                  value={editNote}
+                  onChange={(e) => setEditNote(e.target.value)}
+                  placeholder="Nota descrittiva o ubicazione..."
+                  className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-400"
+                />
+              </div>
+            </div>
+
+            <DocumentTypePicker value={editDocType} onChange={setEditDocType} />
+
+            <CategoryPicker
+              values={editCategories}
+              onChange={setEditCategories}
+              label="Categorie Documento"
+            />
+
+            <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setIsEditingMeta(false)}
-                className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 rounded-lg cursor-pointer"
+                className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700 rounded-lg cursor-pointer"
               >
                 Annulla
               </button>
@@ -349,20 +452,36 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
                 onClick={async () => {
                   setSavingMeta(true)
                   try {
-                    await onUpdateDetails(attachment.id, {
+                    const parsedNum = editDocNumber.trim() ? Number(editDocNumber) : undefined
+                    const payload: {
+                      title?: string
+                      note?: string
+                      date?: string
+                      docNumber?: number
+                      docType?: string
+                      storageFormat?: DocumentStorageFormat
+                      categories?: string[]
+                    } = {
                       title: editTitle,
                       note: editNote,
-                      categories: attachment.categories,
-                    })
+                      date: editDate,
+                      docType: editDocType,
+                      storageFormat: editStorageFormat,
+                      categories: editCategories,
+                    }
+                    if (parsedNum && Number.isFinite(parsedNum) && parsedNum > 0) {
+                      payload.docNumber = Math.floor(parsedNum)
+                    }
+                    await onUpdateDetails(attachment.id, payload)
                     setIsEditingMeta(false)
                   } finally {
                     setSavingMeta(false)
                   }
                 }}
-                className="inline-flex items-center space-x-1 px-3.5 py-1.5 text-xs font-extrabold bg-[#e3d4fc] hover:bg-[#d5c0fa] text-purple-950 rounded-lg border border-purple-300 cursor-pointer"
+                className="inline-flex items-center space-x-1 px-4 py-1.5 text-xs font-extrabold bg-violet-600 hover:bg-violet-700 text-white rounded-lg shadow-xs cursor-pointer disabled:opacity-50"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Salva</span>
+                <span>Salva Dettagli</span>
               </button>
             </div>
           </div>

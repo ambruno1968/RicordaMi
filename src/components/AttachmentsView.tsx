@@ -446,6 +446,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         <div className="flex flex-col divide-y divide-slate-200/70 dark:divide-slate-800/80 rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/85 dark:border-slate-800 overflow-hidden shadow-xs">
           {filteredAttachments.map((att) => {
             const cat = getFileTypeCategory(att.mimeType, att.name)
+            const attCategories = normalizeAttCategories(att)
             const hasCustomTitle = Boolean(att.title && att.title.trim())
             const isPaper = att.storageFormat === 'cartaceo'
             const hasActualFile = att.hasFile !== false
@@ -500,7 +501,30 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                   {hasCustomTitle ? att.title : att.name}
                 </span>
 
-                {/* Tipologia (nascosta su schermi molto stretti) */}
+                {/* Categorie compatte */}
+                {attCategories.length > 0 && (
+                  <div className="hidden lg:flex items-center gap-1 shrink-0 max-w-[200px] overflow-hidden">
+                    {attCategories.slice(0, 2).map((cId) => {
+                      const style = categoryService.getCategoryStyle(cId)
+                      return (
+                        <span
+                          key={cId}
+                          className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded border truncate ${style.badge}`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${style.dot}`} />
+                          <span className="truncate">{style.label}</span>
+                        </span>
+                      )
+                    })}
+                    {attCategories.length > 2 && (
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                        +{attCategories.length - 2}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Tipologia */}
                 {att.docType && (
                   <span className="hidden md:inline-block text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-900 border-purple-200 dark:bg-purple-950/50 dark:text-purple-200 dark:border-purple-800 shrink-0 max-w-[140px] truncate">
                     {att.docType}
