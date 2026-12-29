@@ -60,6 +60,7 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
   const [isSaving, setIsSaving] = useState(false)
   const [isAnalyzingAi, setIsAnalyzingAi] = useState(false)
   const [aiStatus, setAiStatus] = useState<string | null>(null)
+  const [aiError, setAiError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
@@ -77,6 +78,7 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
     setFiles([])
     setDragActive(false)
     setAiStatus(null)
+    setAiError(null)
     setError(null)
   }, [isOpen])
 
@@ -102,6 +104,7 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
     if (!firstFile) return
     setIsAnalyzingAi(true)
     setAiStatus(null)
+    setAiError(null)
     setError(null)
     try {
       const result = await geminiService.analyzeDocument(firstFile, documentTypeService.getTypes())
@@ -110,9 +113,11 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
       if (result.expiryDate) setExpiryDate(result.expiryDate)
       if (result.docType) setDocType(result.docType)
       if (result.note) setNote(result.note)
-      setAiStatus('Campi compilati con Gemini OCR — verifica e premi Salva.')
+      setAiStatus(
+        `Compilato con ${result.modelUsed || 'Gemini'} — verifica i campi e premi Salva.`
+      )
     } catch (err: any) {
-      setError(err?.message || 'Analisi Gemini OCR non riuscita.')
+      setAiError(err?.message || 'Analisi Gemini OCR non riuscita.')
     } finally {
       setIsAnalyzingAi(false)
     }
@@ -426,9 +431,14 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
                       </span>
                     )}
                     {aiStatus && (
-                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 truncate">
+                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                         {aiStatus}
                       </span>
+                    )}
+                    {aiError && (
+                      <div className="w-full px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 text-[11px] font-bold">
+                        {aiError}
+                      </div>
                     )}
                   </div>
                 )}

@@ -55,10 +55,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectView,
   onOpenGoogleSettings,
   googleStatus,
-  attachmentsCount,
   tasksPendingCount,
-  notesCount = 0,
-  diaryCount = 0,
   canInstallPwa,
   onInstallPwa,
   isDark,
@@ -171,11 +168,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <BookHeart className={`w-4 h-4 shrink-0 ${currentView === 'diary' ? 'text-white' : 'text-rose-600 dark:text-rose-400'}`} />
               <span>Diario</span>
-              {diaryCount > 0 && (
-                <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-extrabold ${currentView === 'diary' ? 'bg-white/25 text-white' : 'bg-rose-600 text-white'}`}>
-                  {diaryCount}
-                </span>
-              )}
             </button>
 
             <button
@@ -189,9 +181,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               <CheckSquare className={`w-4 h-4 shrink-0 ${currentView === 'tasks' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
               <span>Task</span>
               {tasksPendingCount > 0 && (
-                <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-extrabold ${currentView === 'tasks' ? 'bg-white/25 text-white' : 'bg-emerald-600 text-white'}`}>
-                  {tasksPendingCount}
-                </span>
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${currentView === 'tasks' ? 'bg-white' : 'bg-emerald-500'}`}
+                  title={`${tasksPendingCount} task da completare`}
+                />
               )}
             </button>
 
@@ -205,11 +198,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <StickyNote className={`w-4 h-4 shrink-0 ${currentView === 'notes' ? 'text-slate-950' : 'text-amber-500'}`} />
               <span>Note</span>
-              {notesCount > 0 && (
-                <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-extrabold ${currentView === 'notes' ? 'bg-black/15 text-slate-950' : 'bg-amber-500 text-slate-950'}`}>
-                  {notesCount}
-                </span>
-              )}
             </button>
 
             <button
@@ -222,11 +210,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Paperclip className={`w-4 h-4 shrink-0 ${currentView === 'attachments' ? 'text-white' : 'text-violet-600 dark:text-violet-400'}`} />
               <span>Documenti</span>
-              {attachmentsCount > 0 && (
-                <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-extrabold ${currentView === 'attachments' ? 'bg-white/25 text-white' : 'bg-violet-600 text-white'}`}>
-                  {attachmentsCount}
-                </span>
-              )}
             </button>
           </nav>
 
@@ -488,9 +471,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="relative">
               <CheckSquare className="w-4 h-4 mb-0.5" />
               {tasksPendingCount > 0 && (
-                <span className="absolute -top-1 -right-2.5 min-w-[15px] h-3.5 px-0.5 rounded-full bg-emerald-500 text-white text-[9px] flex items-center justify-center font-bold">
-                  {tasksPendingCount}
-                </span>
+                <span
+                  className={`absolute -top-0.5 -right-1 w-2 h-2 rounded-full ring-1 ${
+                    currentView === 'tasks'
+                      ? 'bg-white ring-emerald-600'
+                      : 'bg-emerald-500 ring-white dark:ring-black'
+                  }`}
+                />
               )}
             </div>
             <span>Task</span>

@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.0.1'
+export const APP_VERSION = 'v2.0.2'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.0.1',
+  version: '2.0.2',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.0.2',
+    date: '29/12/2026',
+    title: 'Fix Scanner/OCR Gemini (Resize 1600px, Fallback, JSON Safe) & Navbar Semplificata',
+    type: 'patch',
+    changes: [
+      'Ridimensionamento automatico immagini a max 1600px JPEG q=0.82 prima dell\'invio a Gemini OCR per evitare errori payload/timeout sulle foto da cellulare (originale ad alta definizione preservato su Drive).',
+      'Filtrati modelli non adatti (audio, live, robotics, dialog), parsing JSON robusto (parseJsonSafe), gestione fallback su 400/404/429, avviso errore direttamente sotto il pulsante AI e indicazione del modello utilizzato.',
+      'Rimossi i badge numerici da Agenda, Diario, Note e Documenti nella barra di navigazione: resta solo un puntino verde discreto su Task quando ci sono attività da completare.',
+    ],
+  },
   {
     version: '2.0.1',
     date: '29/12/2026',

@@ -1,6 +1,8 @@
 import type { AppCalendarEvent } from '../types/event.ts'
 import type { AppTaskItem, TaskPriority } from '../types/task.ts'
 
+import { generateImagePreviewBlob } from '../utils/file.ts'
+
 const GEMINI_KEY_STORAGE = 'ricordami_gemini_api_key_v1'
 let cachedModelsForKey: { key: string; models: string[] } | null = null
 
@@ -10,8 +12,20 @@ const FALLBACK_MODELS = [
   'gemini-2.0-flash',
   'gemini-2.0-flash-lite',
   'gemini-1.5-flash',
-  'gemini-1.5-flash-latest',
   'gemini-1.5-pro',
+]
+
+const EXCLUDED_MODEL_KEYWORDS = [
+  'embedding',
+  'imagen',
+  'veo',
+  'tts',
+  'audio',
+  'live',
+  'robotics',
+  'computer-use',
+  'dialog',
+  'whisper',
 ]
 
 async function resolveAvailableModels(apiKey: string): Promise<string[]> {
@@ -32,27 +46,61 @@ async function resolveAvailableModels(apiKey: string): Promise<string[]> {
             m.name.includes('gemini') &&
             Array.isArray(m.supportedGenerationMethods) &&
             m.supportedGenerationMethods.includes('generateContent') &&
-            !m.name.includes('embedding') &&
-            !m.name.includes('imagen') &&
-            !m.name.includes('veo') &&
-            !m.name.includes('tts')
+            !EXCLUDED_MODEL_KEYWORDS.some((kw) => m.name.toLowerCase().includes(kw))
         )
         .map((m) => m.name.replace(/^models\//, ''))
 
       if (supported.length > 0) {
         const prioritized = [
-          ...supported.filter((n) => n.includes('2.5-flash') && !n.includes('preview') && !n.includes('image')),
-          ...supported.filter((n) => n.includes('2.0-flash') && !n.includes('image')),
-          ...supported.filter((n) => n.includes('flash') && !n.includes('image')),
-          ...supported,
+          ...supported.filter((n) => n === 'gemini-2.5-flash'),
+          ...supported.filter((n) => n.includes('2.5-flash') && !n.includes('preview') && !n.includes('image') && !n.includes('lite')),
+          ...supported.filter((n) => n.includes('2.5-flash-lite') && !n.includes('preview')),
+          ...supported.filter((n) => n === 'gemini-2.0-flash'),
+          ...supported.filter((n) => n.includes('2.0-flash') && !n.includes('image') && !n.includes('lite')),
+          ...supported.filter((n) => n.includes('flash') && !n.includes('image') && !n.includes('thinking')),
+          ...supported.filter((n) => !n.includes('image')),
         ]
         const unique = Array.from(new Set(prioritized))
-        cachedModelsForKey = { key: apiKey, models: unique }
-        return unique
+        if (unique.length > 0) {
+          cachedModelsForKey = { key: apiKey, models: unique }
+          return unique
+        }
       }
     }
   } catch {}
   return FALLBACK_MODELS
+}
+
+function parseJsonSafe(rawText: string): any | null {
+  if (!rawText) return null
+  const stripped = rawText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim()
+  try {
+    return JSON.parse(stripped)
+  } catch {
+    const match = stripped.match(/\{[\s\S]*\}/)
+    if (match) {
+      try {
+        return JSON.parse(match[0])
+      } catch {}
+    }
+  }
+  return null
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const res = String(reader.result || '')
+      const idx = res.indexOf(',')
+      resolve(idx >= 0 ? res.slice(idx + 1) : res)
+    }
+    reader.onerror = () => reject(reader.error || new Error('Errore lettura file'))
+    reader.readAsDataURL(blob)
+  })
 }
 
 export interface GeminiAction {
@@ -254,32 +302,46 @@ Regole:
     expiryDate?: string
     docType?: string
     note?: string
+    modelUsed?: string
   }> {
     const apiKey = this.getApiKey()
     if (!apiKey) {
       throw new Error('Configura prima la tua Gemini API Key nell\'assistente Gemini AI.')
     }
 
-    const mime = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg')
-    const base64 = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => {
-        const res = String(reader.result || '')
-        const idx = res.indexOf(',')
-        resolve(idx >= 0 ? res.slice(idx + 1) : res)
-      }
-      reader.onerror = () => reject(reader.error || new Error('Errore lettura file'))
-      reader.readAsDataURL(file)
-    })
+    const isPdf =
+      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
 
-    const typesList = availableDocTypes.length > 0 ? availableDocTypes.join(', ') : 'Contratto, Bolletta / Utenza, Fattura / Ricevuta, Garanzia, Assicurazione, Casa / Immobile, Auto / Moto, Salute / Referto, Fiscale / Tasse, Documento d\'identità, Altro'
+    let payloadBlob: Blob = file
+    let mime = isPdf ? 'application/pdf' : file.type || 'image/jpeg'
+
+    // Per le immagini (soprattutto foto da fotocamera mobile da 4-12 MB),
+    // ridimensioniamo a max 1600px JPEG q=0.82 (~200-400 KB) per lettura OCR rapida e affidabile.
+    // L'originale ad alta definizione resta intatto su Google Drive.
+    if (!isPdf) {
+      const resized = await generateImagePreviewBlob(file, 1600, 0.82)
+      if (resized) {
+        payloadBlob = resized
+        mime = 'image/jpeg'
+      } else if (!mime.startsWith('image/')) {
+        mime = 'image/jpeg'
+      }
+    }
+
+    const base64 = await blobToBase64(payloadBlob)
+
+    const typesList =
+      availableDocTypes.length > 0
+        ? availableDocTypes.join(', ')
+        : "Contratto, Bolletta / Utenza, Fattura / Ricevuta, Garanzia, Assicurazione, Casa / Immobile, Auto / Moto, Salute / Referto, Fiscale / Tasse, Documento d'identità, Altro"
+
     const prompt = [
       'Sei un assistente OCR italiano per archiviazione documenti personali e di casa.',
-      'Analizza questo documento e rispondi SOLO con un oggetto JSON valido (senza markdown) con queste chiavi opzionali:',
+      'Analizza attentamente questo documento e rispondi SOLO con un oggetto JSON valido (senza markdown) con queste chiavi opzionali:',
       '- "title": titolo breve e chiaro in italiano (max 60 caratteri, es. "Bolletta Luce Enel Dicembre 2026")',
       '- "date": data di emissione del documento in formato YYYY-MM-DD (se visibile)',
       '- "expiryDate": eventuale data di scadenza / pagamento / fine garanzia / rinnovo in formato YYYY-MM-DD (se visibile)',
-      `- "docType": scegli la tipologia più vicina tra [${typesList}]`,
+      `- "docType": scegli la tipologia esatta più vicina tra [${typesList}]`,
       '- "note": nota sintetica con importo totale, fornitore, numero polizza/contratto o punti chiave utili (max 160 caratteri)',
     ].join('\n')
 
@@ -308,9 +370,14 @@ Regole:
         }),
       })
 
-      if (res.status === 404 || res.status === 400) {
+      if (res.status === 404 || res.status === 400 || res.status === 429) {
         const errData = await res.json().catch(() => ({}))
-        lastErr = errData?.error?.message || `Modello ${model} non disponibile`
+        const msg = errData?.error?.message || `Modello ${model} non disponibile (${res.status})`
+        lastErr = msg
+        // Se la chiave API è invalida, fermati subito con un messaggio chiaro
+        if (msg.toLowerCase().includes('api key')) {
+          throw new Error('Gemini API Key non valida. Verifica la chiave nell\'assistente Gemini AI.')
+        }
         continue
       }
       if (!res.ok) {
@@ -320,14 +387,26 @@ Regole:
 
       const data = await res.json()
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || ''
-      const parsed = JSON.parse(rawText)
+      const parsed = parseJsonSafe(rawText)
+      if (!parsed || typeof parsed !== 'object') {
+        lastErr = `Risposta non valida dal modello ${model}.`
+        continue
+      }
+
       const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())
+      const matchedType =
+        typeof parsed.docType === 'string' && parsed.docType.trim()
+          ? availableDocTypes.find((t) => t.toLowerCase() === parsed.docType.trim().toLowerCase()) ||
+            parsed.docType.trim()
+          : undefined
+
       return {
         title: typeof parsed.title === 'string' ? parsed.title.trim() : undefined,
         date: isDate(parsed.date) ? parsed.date.trim() : undefined,
         expiryDate: isDate(parsed.expiryDate) ? parsed.expiryDate.trim() : undefined,
-        docType: typeof parsed.docType === 'string' ? parsed.docType.trim() : undefined,
+        docType: matchedType,
         note: typeof parsed.note === 'string' ? parsed.note.trim() : undefined,
+        modelUsed: model,
       }
     }
 
