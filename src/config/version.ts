@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.1.0'
+export const APP_VERSION = 'v2.1.1'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.1.0',
+  version: '2.1.1',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.1.1',
+    date: '29/12/2026',
+    title: 'Scanner Fotocamera In-App per Tablet, Smartphone e PC',
+    type: 'patch',
+    changes: [
+      'Aggiunto CameraScannerModal basato su WebRTC (getUserMedia) sul pulsante Scansiona in Nuovo Documento: sui tablet apre direttamente la fotocamera in diretta con cornice guida e cambio fotocamera invece del file explorer.',
+      'Mantenuto il fallback automatico al selettore file/sistema in caso di permessi negati o assenza di fotocamera.',
+    ],
+  },
   {
     version: '2.1.0',
     date: '29/12/2026',

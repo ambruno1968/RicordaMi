@@ -19,6 +19,7 @@ import { geminiService } from '../services/geminiService.ts'
 import { documentTypeService } from '../services/documentTypeService.ts'
 import { DocumentTypePicker } from './DocumentTypePicker.tsx'
 import { CategoryPicker } from './CategoryPicker.tsx'
+import { CameraScannerModal } from './CameraScannerModal.tsx'
 
 export interface NewDocumentSubmitPayload {
   title: string
@@ -58,6 +59,7 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
   const [files, setFiles] = useState<File[]>([])
   const [dragActive, setDragActive] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const [isScannerOpen, setIsScannerOpen] = useState(false)
   const [isAnalyzingAi, setIsAnalyzingAi] = useState(false)
   const [aiStatus, setAiStatus] = useState<string | null>(null)
   const [aiError, setAiError] = useState<string | null>(null)
@@ -79,20 +81,25 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
     setDragActive(false)
     setAiStatus(null)
     setAiError(null)
+    setIsScannerOpen(false)
     setError(null)
   }, [isOpen])
 
   if (!isOpen) return null
 
-  function addFiles(fileList: FileList | null) {
-    if (!fileList || fileList.length === 0) return
-    const incoming = Array.from(fileList)
+  function addFileList(incoming: File[]) {
+    if (incoming.length === 0) return
     setFiles((prev) => [...prev, ...incoming])
     if (!title.trim() && incoming.length === 1) {
       const baseName = incoming[0].name.replace(/\.[^/.]+$/, '')
       setTitle(baseName)
     }
     setError(null)
+  }
+
+  function addFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return
+    addFileList(Array.from(fileList))
   }
 
   function removeFile(index: number) {
@@ -105,6 +112,7 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
     setIsAnalyzingAi(true)
     setAiStatus(null)
     setAiError(null)
+    setIsScannerOpen(false)
     setError(null)
     try {
       const result = await geminiService.analyzeDocument(firstFile, documentTypeService.getTypes())
@@ -307,9 +315,9 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
               </label>
               <button
                 type="button"
-                onClick={() => cameraInputRef.current?.click()}
+                onClick={() => setIsScannerOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-100 hover:bg-violet-200 dark:bg-violet-950/70 dark:hover:bg-violet-900/70 text-violet-900 dark:text-violet-200 border border-violet-300 dark:border-violet-700 text-xs font-extrabold transition cursor-pointer"
-                title="Scatta una foto con la fotocamera per scansionare il documento"
+                title="Apri la fotocamera per scansionare il documento"
               >
                 <Camera className="w-3.5 h-3.5" />
                 <span>Scansiona</span>
@@ -499,6 +507,13 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
           </button>
         </div>
       </form>
+
+      <CameraScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onCapture={(file) => addFileList([file])}
+        onFallbackFilePicker={() => cameraInputRef.current?.click()}
+      />
     </div>
   )
 }

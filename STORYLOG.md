@@ -7,6 +7,13 @@
 
 ---
 
+## [v2.1.1] — 29 Dicembre 2026
+### Scanner Fotocamera In-App per Tablet, Smartphone e PC
+- **Fotocamera in Diretta (`CameraScannerModal`):** premendo **Scansiona** si apre la fotocamera posteriore via WebRTC (`getUserMedia`) con cornice guida e pulsante cambia fotocamera, risolvendo l'apertura del file explorer sui tablet.
+- **Fallback Sicuro:** mantenuto il pulsante/fallback **Da file** in caso di permesso negato o dispositivo senza fotocamera.
+
+---
+
 ## [v2.1.0] — 29 Dicembre 2026
 ### Sezione File Autonoma, Scadenze File & Pallini solo Oggi
 - **Sezione File Autonoma:** rimossa la gestione degli allegati da Agenda (`EventModal`, `CalendarView`), Task (`TaskModal`, `TaskListView`) e dai task completati in Diario. Rimossa la logica e i badge di origine incrociata. Le Note vocali restano invariate.
