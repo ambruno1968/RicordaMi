@@ -121,7 +121,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <span>Documenti in scadenza ({expiringDocs.length})</span>
+              <span>File in scadenza ({expiringDocs.length})</span>
             </h2>
             <button
               type="button"
@@ -327,7 +327,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
               <Paperclip className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-              <span>Ultimi documenti</span>
+              <span>Ultimi file</span>
             </h2>
             <button
               type="button"
@@ -340,7 +340,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
           {recentDocs.length === 0 ? (
             <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
-              Nessun documento archiviato.
+              Nessun file archiviato.
             </p>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200/70 dark:border-slate-800 overflow-hidden">

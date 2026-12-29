@@ -17,9 +17,6 @@ import {
   Monitor,
   Calendar,
   Hash,
-  CalendarDays,
-  CheckSquare,
-  Paperclip,
 } from 'lucide-react'
 import { localDB } from '../services/db.ts'
 import { api } from '../services/api.ts'
@@ -27,7 +24,7 @@ import { googleClientSide } from '../services/googleClientSide.ts'
 import { categoryService } from '../services/categoryService.ts'
 import { CategoryPicker } from './CategoryPicker.tsx'
 import { DocumentTypePicker } from './DocumentTypePicker.tsx'
-import { formatDocId, getExpiryStatus, type DocumentSource, type DocumentStorageFormat } from '../types/attachment.ts'
+import { formatDocId, getExpiryStatus, type DocumentStorageFormat } from '../types/attachment.ts'
 import { formatDateSafe } from '../utils/date.ts'
 import {
   formatFileSize,
@@ -50,7 +47,6 @@ interface AttachmentModalProps {
     docType?: string
     storageFormat?: DocumentStorageFormat
     previewId?: string
-    source?: DocumentSource
     mimeType: string
     size: number
     url?: string
@@ -439,27 +435,6 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
           >
             {attachment.isLocal ? 'Locale' : 'Google Drive'}
           </span>
-          {(() => {
-            const src = attachment.source || 'documenti'
-            const cfg =
-              src === 'agenda'
-                ? { label: 'Agenda', Icon: CalendarDays, cls: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800' }
-                : src === 'task'
-                  ? { label: 'Task', Icon: CheckSquare, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800' }
-                  : src === 'note'
-                    ? { label: 'Note', Icon: StickyNote, cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800' }
-                    : { label: 'Documenti', Icon: Paperclip, cls: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800' }
-            const Icon = cfg.Icon
-            return (
-              <span
-                className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md border ${cfg.cls}`}
-                title={`Origine documento: ${cfg.label}`}
-              >
-                <Icon className="w-3 h-3" />
-                <span>{cfg.label}</span>
-              </span>
-            )
-          })()}
           {Array.isArray(attachment.categories) &&
             attachment.categories.map((cId) => {
               const style = categoryService.getCategoryStyle(cId)

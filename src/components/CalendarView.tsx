@@ -4,7 +4,6 @@ import {
   ChevronRight,
   Plus,
   Calendar as CalendarIcon,
-  Paperclip,
   MapPin,
   CheckCircle2,
   CalendarDays,
@@ -686,7 +685,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   const evtCats = normalizeCategories(evt)
                   const conf = categoryService.getCategoryStyle(evtCats[0])
                   const calColor = getEventCalendarColor(evt)
-                  const hasAttachments = Boolean(evt.attachments && evt.attachments.length > 0)
                   const menuKey = `day-${evt.id}`
 
                   return (
@@ -743,13 +741,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                 </span>
                               )
                             })}
-
-                            {hasAttachments && (
-                              <span className="flex items-center space-x-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-md">
-                                <Paperclip className="w-3 h-3" />
-                                <span>{evt.attachments!.length} allegati</span>
-                              </span>
-                            )}
                           </div>
 
                           <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
@@ -945,8 +936,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       const conf = categoryService.getCategoryStyle(eventCats[0])
                       const calColor = getEventCalendarColor(evt)
                       const calText = calColor ? getContrastTextColor(calColor) : undefined
-                      const hasAttachments = Boolean(evt.attachments && evt.attachments.length > 0)
-
+    
                       return (
                         <div
                           key={evt.id}
@@ -990,9 +980,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           <span className="truncate flex-1">
                             {!evt.allDay && formatTimeSafe(evt.start)} {evt.title}
                           </span>
-                          {hasAttachments && (
-                            <Paperclip className="w-2.5 h-2.5 shrink-0 opacity-80" />
-                          )}
                         </div>
                       )
                     })}
@@ -1115,9 +1102,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                 {evt.allDay ? 'Tutto il giorno' : formatTimeSafe(evt.start)}
                               </span>
                             </span>
-                            {evt.attachments && evt.attachments.length > 0 && (
-                              <Paperclip className="w-3 h-3 text-slate-500" />
-                            )}
                           </div>
                           <p className="font-bold line-clamp-2">{evt.title}</p>
                           {evt.location && (
@@ -1227,7 +1211,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               const evtCats = normalizeCategories(evt)
               const conf = categoryService.getCategoryStyle(evtCats[0])
               const calColor = getEventCalendarColor(evt)
-              const hasAttachments = Boolean(evt.attachments && evt.attachments.length > 0)
               const isSelected = selectedAgendaIds.includes(evt.id)
               const menuKey = `agenda-${evt.id}`
 
@@ -1292,12 +1275,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             </span>
                           )
                         })}
-                        {hasAttachments && (
-                          <span className="flex items-center space-x-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-md">
-                            <Paperclip className="w-3 h-3" />
-                            <span>{evt.attachments!.length} allegati</span>
-                          </span>
-                        )}
                       </div>
 
                       <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-1 flex items-center gap-1.5">

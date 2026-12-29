@@ -198,103 +198,6 @@ export function App() {
   const taskMutationSeqRef = useRef(0)
   const eventMutationSeqRef = useRef(0)
 
-  function enrichAttachmentsWithTaskCategories(
-    fetchedTasks: AppTaskItem[],
-    fetchedAttachments: UploadedAttachment[],
-    fetchedEvents: AppCalendarEvent[] = []
-  ): UploadedAttachment[] {
-    const taskCatByAttId = new Map<string, string[]>()
-    const inferredSourceByAttId = new Map<string, 'task' | 'agenda'>()
-    const existingIds = new Set(fetchedAttachments.map((a) => a.id))
-    const missingFromDrive: UploadedAttachment[] = []
-
-    for (const t of fetchedTasks) {
-      const tCats = normalizeTaskCategories(t)
-      if (!Array.isArray(t.attachments)) continue
-      for (const att of t.attachments) {
-        if (!att?.id) continue
-        if (!inferredSourceByAttId.has(att.id)) inferredSourceByAttId.set(att.id, 'task')
-        if (tCats.length > 0 && !taskCatByAttId.has(att.id)) {
-          taskCatByAttId.set(att.id, tCats)
-        }
-        if (!existingIds.has(att.id)) {
-          existingIds.add(att.id)
-          missingFromDrive.push({
-            id: att.id,
-            name: att.name,
-            title: att.title,
-            note: att.note,
-            date: (t.dueDate || t.createdAt || new Date().toISOString()).slice(0, 10),
-            storageFormat: 'digitale',
-            hasFile: true,
-            source: 'task',
-            mimeType: att.mimeType || 'application/octet-stream',
-            size: Number(att.size || 0),
-            webViewLink: att.webViewLink,
-            webContentLink: att.webContentLink,
-            createdTime: t.createdAt || new Date().toISOString(),
-            isLocal: Boolean(att.isLocal),
-            categories: tCats,
-            category: tCats.length > 0 ? tCats.join(',') : undefined,
-          })
-        }
-      }
-    }
-
-    for (const ev of fetchedEvents) {
-      const evCats = ev.category ? [ev.category] : []
-      if (!Array.isArray(ev.attachments)) continue
-      for (const att of ev.attachments) {
-        if (!att?.id) continue
-        if (!inferredSourceByAttId.has(att.id)) inferredSourceByAttId.set(att.id, 'agenda')
-        if (evCats.length > 0 && !taskCatByAttId.has(att.id)) {
-          taskCatByAttId.set(att.id, evCats)
-        }
-        if (!existingIds.has(att.id)) {
-          existingIds.add(att.id)
-          missingFromDrive.push({
-            id: att.id,
-            name: att.name,
-            title: att.title,
-            note: att.note,
-            date: (ev.start || new Date().toISOString()).slice(0, 10),
-            storageFormat: 'digitale',
-            hasFile: true,
-            source: 'agenda',
-            mimeType: att.mimeType || 'application/octet-stream',
-            size: Number(att.size || 0),
-            webViewLink: att.webViewLink,
-            webContentLink: att.webContentLink,
-            createdTime: ev.start || new Date().toISOString(),
-            isLocal: Boolean(att.isLocal),
-            categories: evCats,
-            category: evCats.length > 0 ? evCats.join(',') : undefined,
-          })
-        }
-      }
-    }
-
-    const enriched = fetchedAttachments.map((att) => {
-      const existingCats = Array.isArray(att.categories) ? att.categories : []
-      const inferredSource = att.source || inferredSourceByAttId.get(att.id)
-      const nextCats =
-        existingCats.length === 0 && taskCatByAttId.has(att.id)
-          ? taskCatByAttId.get(att.id)!
-          : existingCats
-      if (nextCats !== existingCats || inferredSource !== att.source) {
-        return {
-          ...att,
-          source: inferredSource,
-          categories: nextCats,
-          category: nextCats.length > 0 ? nextCats.join(',') : undefined,
-        }
-      }
-      return att
-    })
-
-    return missingFromDrive.length > 0 ? [...missingFromDrive, ...enriched] : enriched
-  }
-
   async function hydrateFromLocalCache() {
     try {
       const snap = await api.getCachedSnapshot()
@@ -379,23 +282,18 @@ export function App() {
           setDiaryEntries(fetchedDiary)
         }
         if (fetchedAttachments !== null) {
-          setAttachments(
-            enrichAttachmentsWithTaskCategories(
-              fetchedTasks || tasks,
-              fetchedAttachments,
-              fetchedEvents || events
-            )
-          )
+          setAttachments(fetchedAttachments)
         }
 
         const effectiveEvents = fetchedEvents ?? events
         const effectiveTasks = fetchedTasks ?? tasks
+        const effectiveAttachments = fetchedAttachments ?? attachments
 
         // Check upcoming event & task reminders
         notificationService.checkReminders(effectiveEvents, effectiveTasks)
 
-        // Apri automaticamente l'elenco scadenze se ci sono impegni/task previsti per domani (una volta per sessione)
-        const tomorrowCount = getTomorrowDeadlinesCount(effectiveEvents, effectiveTasks)
+        // Apri automaticamente l'elenco scadenze se ci sono impegni/task/file previsti per domani (una volta per sessione)
+        const tomorrowCount = getTomorrowDeadlinesCount(effectiveEvents, effectiveTasks, effectiveAttachments)
         if (tomorrowCount > 0) {
           const todayKey = `ricordami_deadlines_auto_${new Date().toISOString().slice(0, 10)}`
           if (!sessionStorage.getItem(todayKey)) {
@@ -1281,7 +1179,25 @@ export function App() {
     }
   }, [loading, collectUsedCategories])
 
-  const pendingTasksCount = tasks.filter((t) => !t.completed).length
+  const todayLocal = new Date()
+  const todayStr = `${todayLocal.getFullYear()}-${String(todayLocal.getMonth() + 1).padStart(2, '0')}-${String(todayLocal.getDate()).padStart(2, '0')}`
+  const taskTitleCounts = new Map<string, number>()
+  for (const t of tasks) {
+    const key = (t.title || '').trim().toLowerCase()
+    if (!key) continue
+    taskTitleCounts.set(key, (taskTitleCounts.get(key) || 0) + 1)
+  }
+  const tasksDueTodayCount = tasks.filter((t) => {
+    if (t.completed) return false
+    if ((t.dueDate || '').slice(0, 10) !== todayStr) return false
+    const key = (t.title || '').trim().toLowerCase()
+    // Esclude i task ripetitivi (stesso titolo ripetuto su più occorrenze)
+    if (key && (taskTitleCounts.get(key) || 0) > 1) return false
+    return true
+  }).length
+  const filesDueTodayCount = attachments.filter(
+    (a) => (a.expiryDate || '').slice(0, 10) === todayStr
+  ).length
 
   return (
     <div className="h-screen h-[100dvh] overflow-hidden text-slate-800 dark:text-slate-100 flex flex-col font-sans transition-colors duration-300">
@@ -1294,7 +1210,8 @@ export function App() {
         onOpenTaskModal={() => handleOpenTaskModal()}
         googleStatus={googleStatus}
         attachmentsCount={attachments.length}
-        tasksPendingCount={pendingTasksCount}
+        tasksPendingCount={tasksDueTodayCount}
+        filesDueTodayCount={filesDueTodayCount}
         notesCount={notes.length}
         diaryCount={diaryEntries.length}
         canInstallPwa={canInstallPwa}
@@ -1304,7 +1221,7 @@ export function App() {
         onSync={handleManualSync}
         isSyncing={isSyncing}
         onOpenDeadlines={() => setIsDeadlinesOpen(true)}
-        tomorrowDeadlinesCount={getTomorrowDeadlinesCount(events, tasks)}
+        tomorrowDeadlinesCount={getTomorrowDeadlinesCount(events, tasks, attachments)}
         onOpenAbout={handleOpenAbout}
         onOpenSearch={(q = '') => {
           setSearchInitialQuery(q)
@@ -1370,7 +1287,6 @@ export function App() {
                   onToggleTask={handleToggleTask}
                   onOpenTaskModal={handleOpenTaskModal}
                   onDeleteTask={handleDeleteTask}
-                  onPreviewAttachment={(att) => setPreviewAttachment(att)}
                   onCreateCalendarEvent={handleCreateCalendarEventFromTask}
                   onQuickAddTask={handleQuickAddTask}
                   onOpenGemini={() => setIsGeminiOpen(true)}
@@ -1454,7 +1370,6 @@ export function App() {
           }}
           onSave={handleSaveEvent}
           onDelete={handleDeleteEvent}
-          onPreviewAttachment={(att) => setPreviewAttachment(att)}
         />
       )}
 
@@ -1467,7 +1382,6 @@ export function App() {
           }}
           onSave={handleSaveTask}
           onDelete={handleDeleteTask}
-          onPreviewAttachment={(att) => setPreviewAttachment(att)}
           onCreateCalendarEventFromTask={handleCreateCalendarEventFromTask}
         />
       )}
@@ -1507,8 +1421,10 @@ export function App() {
         onClose={() => setIsDeadlinesOpen(false)}
         events={events}
         tasks={tasks}
+        attachments={attachments}
         onSelectEvent={(evt) => handleOpenEventModal(evt)}
         onSelectTask={(t) => handleOpenTaskModal(t)}
+        onPreviewAttachment={(att) => setPreviewAttachment(att)}
       />
 
       <AboutWikiModal

@@ -610,30 +610,6 @@ export const DiaryView: React.FC<DiaryViewProps> = ({
                               {task.description}
                             </p>
                           )}
-                          {task.attachments && task.attachments.length > 0 && (
-                            <div className="flex flex-wrap gap-2 pt-1">
-                              {task.attachments.map((att) => (
-                                <button
-                                  key={att.id}
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    const full = attachments.find((a) => a.id === att.id)
-                                    onPreviewAttachment(
-                                      full || {
-                                        ...att,
-                                        createdTime: task.createdAt,
-                                      }
-                                    )
-                                  }}
-                                  className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-white dark:bg-slate-800 border border-emerald-200 dark:border-slate-700 text-xs font-bold text-purple-800 dark:text-purple-200 hover:bg-purple-50 transition cursor-pointer"
-                                >
-                                  <Paperclip className="w-3.5 h-3.5" />
-                                  <span>{att.title || att.name}</span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
                         </div>
                       </div>
                     </div>
@@ -698,7 +674,7 @@ export const DiaryView: React.FC<DiaryViewProps> = ({
             {attachmentsOnDay.length > 0 && (
               <div className="space-y-2.5 pt-2">
                 <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-purple-800 dark:text-purple-300 px-1">
-                  Allegati del Giorno ({attachmentsOnDay.length})
+                  File del Giorno ({attachmentsOnDay.length})
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {attachmentsOnDay.map((att) => (

@@ -7,6 +7,15 @@
 
 ---
 
+## [v2.1.0] — 29 Dicembre 2026
+### Sezione File Autonoma, Scadenze File & Pallini solo Oggi
+- **Sezione File Autonoma:** rimossa la gestione degli allegati da Agenda (`EventModal`, `CalendarView`), Task (`TaskModal`, `TaskListView`) e dai task completati in Diario. Rimossa la logica e i badge di origine incrociata. Le Note vocali restano invariate.
+- **Rinomina in "File":** scheda `"Documenti"` rinominata in `"File"` in navigazione desktop/mobile, Home, Diario e Ricerca veloce.
+- **Scadenze File in "Scadenze & Impegni Imminenti":** i file con `expiryDate` compaiono in Domani, Scaduti, Questa Settimana, Settimana Prossima e nei prossimi 30 giorni con anteprima al tocco.
+- **Pallini Navbar solo Oggi:** pallino su `Task` solo per scadenze effettive del giorno (esclusi task ripetitivi); pallino su `File` solo per file in scadenza oggi.
+
+---
+
 ## [v1.4.1] — 4 Dicembre 2026
 ### Allineamento Esatto Colori tra Impostazioni, Calendario & Multi-Dispositivo
 - **Colori Identici Ovunque:** unificata la logica di fallback tra il pannello Impostazioni Google e le viste del Calendario, usando sempre la tavolozza standard condivisa.

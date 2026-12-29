@@ -34,6 +34,7 @@ interface NavbarProps {
   googleStatus: GoogleStatus
   attachmentsCount: number
   tasksPendingCount: number
+  filesDueTodayCount?: number
   notesCount?: number
   diaryCount?: number
   canInstallPwa: boolean
@@ -56,6 +57,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenGoogleSettings,
   googleStatus,
   tasksPendingCount,
+  filesDueTodayCount = 0,
   canInstallPwa,
   onInstallPwa,
   isDark,
@@ -183,7 +185,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               {tasksPendingCount > 0 && (
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${currentView === 'tasks' ? 'bg-white' : 'bg-emerald-500'}`}
-                  title={`${tasksPendingCount} task da completare`}
+                  title={`${tasksPendingCount} scadenze task oggi`}
                 />
               )}
             </button>
@@ -209,7 +211,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <Paperclip className={`w-4 h-4 shrink-0 ${currentView === 'attachments' ? 'text-white' : 'text-violet-600 dark:text-violet-400'}`} />
-              <span>Documenti</span>
+              <span>File</span>
+              {filesDueTodayCount > 0 && (
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${currentView === 'attachments' ? 'bg-white' : 'bg-violet-500'}`}
+                  title={`${filesDueTodayCount} file in scadenza oggi`}
+                />
+              )}
             </button>
           </nav>
 
@@ -503,8 +511,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
             }`}
           >
-            <Paperclip className="w-4 h-4 mb-0.5" />
-            <span>Doc.</span>
+            <div className="relative">
+              <Paperclip className="w-4 h-4 mb-0.5" />
+              {filesDueTodayCount > 0 && (
+                <span
+                  className={`absolute -top-0.5 -right-1 w-2 h-2 rounded-full ring-1 ${
+                    currentView === 'attachments'
+                      ? 'bg-white ring-violet-600'
+                      : 'bg-violet-500 ring-white dark:ring-black'
+                  }`}
+                />
+              )}
+            </div>
+            <span>File</span>
           </button>
         </div>
       </div>

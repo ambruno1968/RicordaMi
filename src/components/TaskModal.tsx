@@ -5,24 +5,13 @@ import {
   Calendar,
   Plus,
   Trash2,
-  Paperclip,
-  Upload,
-  FileText,
-  Image as ImageIcon,
   Check,
   Loader2,
   CalendarPlus,
-  Mic,
-  Music,
-  Pencil,
   Repeat,
 } from 'lucide-react'
 import type { AppTaskItem, TaskPriority } from '../types/task.ts'
 import { PRIORITY_CONFIG } from '../types/task.ts'
-import type { EventAttachment } from '../types/event.ts'
-import { api } from '../services/api.ts'
-import { getFileTypeCategory } from '../utils/file.ts'
-import { AudioRecorder } from './AudioRecorder.tsx'
 import { CategoryPicker } from './CategoryPicker.tsx'
 import { normalizeCategories } from '../services/categoryService.ts'
 
@@ -31,7 +20,6 @@ interface TaskModalProps {
   onClose: () => void
   onSave: (task: AppTaskItem) => void
   onDelete?: (taskId: string) => void
-  onPreviewAttachment?: (att: EventAttachment) => void
   onCreateCalendarEventFromTask?: (task: AppTaskItem) => void
 }
 
@@ -78,7 +66,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   onClose,
   onSave,
   onDelete,
-  onPreviewAttachment,
   onCreateCalendarEventFromTask,
 }) => {
   const isEditing = Boolean(task?.id)
@@ -95,78 +82,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     task?.subtasks || []
   )
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('')
-  const [attachments, setAttachments] = useState<EventAttachment[]>(task?.attachments || [])
-  const [isUploading, setIsUploading] = useState(false)
-  const [dragActive, setDragActive] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
-  const [showAudioRecorder, setShowAudioRecorder] = useState(false)
-  const [editingAttMetaId, setEditingAttMetaId] = useState<string | null>(null)
-
-  async function handleDeleteAttachment(att: EventAttachment) {
-    const ok = window.confirm(
-      `Vuoi eliminare definitivamente l'allegato "${att.name}" anche da Google Drive / archivio?`
-    )
-    if (!ok) return
-    setAttachments((prev) => prev.filter((a) => a.id !== att.id))
-    try {
-      await api.deleteAttachment(att.id)
-    } catch (err) {
-      console.warn('Errore eliminazione fisica allegato:', err)
-    }
-  }
-
-  async function handleFileUpload(files: FileList | null) {
-    if (!files || files.length === 0) return
-    setIsUploading(true)
-
-    try {
-      const uploadPromises = Array.from(files).map((f) =>
-        api.uploadFile(f, categories, { source: 'task' })
-      )
-      const uploadedResults = await Promise.all(uploadPromises)
-
-      const newAtts: EventAttachment[] = uploadedResults.map((u) => ({
-        id: u.id,
-        name: u.name,
-        title: u.title,
-        note: u.note,
-        mimeType: u.mimeType,
-        size: u.size,
-        webViewLink: u.webViewLink,
-        webContentLink: u.webContentLink,
-        isLocal: u.isLocal,
-      }))
-
-      setAttachments((prev) => [...prev, ...newAtts])
-    } catch (err) {
-      console.error('Errore upload:', err)
-      alert('Si è verificato un errore durante il caricamento del file.')
-    } finally {
-      setIsUploading(false)
-    }
-  }
-
-  async function handleSaveVoiceMemo(audioFile: File) {
-    setIsUploading(true)
-    try {
-      const uploaded = await api.uploadFile(audioFile, categories, { source: 'task' })
-      setAttachments((prev) => [
-        ...prev,
-        {
-          id: uploaded.id,
-          name: uploaded.name,
-          mimeType: uploaded.mimeType,
-          size: uploaded.size,
-          webViewLink: uploaded.webViewLink,
-          webContentLink: uploaded.webContentLink,
-          isLocal: uploaded.isLocal,
-        },
-      ])
-      setShowAudioRecorder(false)
-    } finally {
-      setIsUploading(false)
-    }
-  }
 
   function handleAddSubtask() {
     if (!newSubtaskTitle.trim()) return
@@ -226,7 +142,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           categories,
           category: categories.length > 0 ? categories.join(',') : undefined,
           subtasks: subtasks.map((s) => ({ ...s })),
-          attachments: [...attachments],
           calendarEventId: task?.calendarEventId,
           googleTaskId: task?.googleTaskId,
           googleTaskListId: task?.googleTaskListId,
@@ -513,202 +428,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                     </button>
                   </div>
                 ))}
-              </div>
-            )}
-          </div>
-
-          {/* ALLEGATI GOOGLE DRIVE */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="flex items-center space-x-1.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                <Paperclip className="w-3.5 h-3.5 text-emerald-500" />
-                <span>Documenti & Allegati</span>
-              </label>
-
-              <button
-                type="button"
-                onClick={() => setShowAudioRecorder((v) => !v)}
-                className="flex items-center space-x-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
-              >
-                <Mic className="w-3.5 h-3.5" />
-                <span>{showAudioRecorder ? 'Chiudi Vocale' : '+ Nota Vocale'}</span>
-              </button>
-            </div>
-
-            {/* Audio Recorder */}
-            {showAudioRecorder && (
-              <div className="mb-3">
-                <AudioRecorder
-                  onSaveAudio={handleSaveVoiceMemo}
-                  onCancel={() => setShowAudioRecorder(false)}
-                />
-              </div>
-            )}
-
-            <div
-              onDragOver={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                setDragActive(true)
-              }}
-              onDragEnter={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                setDragActive(true)
-              }}
-              onDragLeave={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                setDragActive(false)
-              }}
-              onDrop={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                setDragActive(false)
-                if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-                  handleFileUpload(e.dataTransfer.files)
-                }
-              }}
-              className={`relative border-2 border-dashed rounded-2xl p-4 text-center transition cursor-pointer flex flex-col items-center justify-center ${
-                dragActive
-                  ? 'border-emerald-500 bg-emerald-500/15 dark:bg-emerald-500/20 ring-2 ring-emerald-400/50'
-                  : 'border-slate-300 dark:border-slate-700 hover:border-emerald-500 bg-slate-50/60 dark:bg-slate-800/40'
-              }`}
-            >
-              <input
-                type="file"
-                multiple
-                onChange={(e) => handleFileUpload(e.target.files)}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                disabled={isUploading}
-              />
-              {isUploading ? (
-                <div className="flex items-center space-x-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-                  <Loader2 className="w-4 h-4 text-emerald-500 animate-spin" />
-                  <span>Caricamento allegati in corso...</span>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center space-y-1">
-                  <div className="flex items-center space-x-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-                    <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>Trascina qui i file o clicca per caricare</span>
-                  </div>
-                  <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
-                    Supporta ricevute, foto, PDF e documenti (Google Drive)
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {attachments.length > 0 && (
-              <div className="mt-2.5 space-y-2">
-                {attachments.map((att) => {
-                  const cat = getFileTypeCategory(att.mimeType, att.name)
-                  const isEditingMeta = editingAttMetaId === att.id
-                  return (
-                    <div
-                      key={att.id}
-                      className="p-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xs space-y-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <button
-                          type="button"
-                          onClick={() => onPreviewAttachment && onPreviewAttachment(att)}
-                          className="flex items-center space-x-2.5 overflow-hidden text-left flex-1 hover:text-emerald-600 cursor-pointer"
-                        >
-                          <div className="p-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shrink-0">
-                            {cat === 'image' ? (
-                              <ImageIcon className="w-4 h-4" />
-                            ) : cat === 'audio' ? (
-                              <Music className="w-4 h-4" />
-                            ) : (
-                              <FileText className="w-4 h-4" />
-                            )}
-                          </div>
-                          <div className="truncate">
-                            <p className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
-                              {att.title || att.name}
-                            </p>
-                            {(att.title || att.note) && (
-                              <p className="text-xs text-slate-500 truncate">
-                                {att.title ? att.name : ''}
-                                {att.title && att.note ? ' • ' : ''}
-                                {att.note ? `📝 ${att.note}` : ''}
-                              </p>
-                            )}
-                          </div>
-                        </button>
-                        <div className="flex items-center space-x-1 ml-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEditingAttMetaId(isEditingMeta ? null : att.id)
-                            }
-                            className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
-                            title="Inserisci o modifica Titolo e Nota dell'allegato"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteAttachment(att)}
-                            className="p-1.5 text-slate-400 hover:text-rose-500 rounded-xl cursor-pointer"
-                            title="Elimina definitivamente l'allegato"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {isEditingMeta && (
-                        <div className="pt-2 border-t border-slate-100 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <input
-                            type="text"
-                            value={att.title || ''}
-                            onChange={(e) => {
-                              const val = e.target.value
-                              setAttachments((prev) =>
-                                prev.map((a) => (a.id === att.id ? { ...a, title: val } : a))
-                              )
-                            }}
-                            onBlur={() => {
-                              api
-                                .updateAttachmentDetails(att.id, {
-                                  title: att.title,
-                                  note: att.note,
-                                  categories,
-                                })
-                                .catch(() => {})
-                            }}
-                            placeholder="Titolo allegato..."
-                            className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-400"
-                          />
-                          <input
-                            type="text"
-                            value={att.note || ''}
-                            onChange={(e) => {
-                              const val = e.target.value
-                              setAttachments((prev) =>
-                                prev.map((a) => (a.id === att.id ? { ...a, note: val } : a))
-                              )
-                            }}
-                            onBlur={() => {
-                              api
-                                .updateAttachmentDetails(att.id, {
-                                  title: att.title,
-                                  note: att.note,
-                                  categories,
-                                })
-                                .catch(() => {})
-                            }}
-                            placeholder="Nota sull'allegato..."
-                            className="px-3 py-1.5 rounded-xl bg-[#fffbeb] dark:bg-slate-900 border border-amber-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-400"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
               </div>
             )}
           </div>

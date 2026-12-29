@@ -154,7 +154,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cerca in Agenda, Task, Note, Diario e Allegati..."
+            placeholder="Cerca in Agenda, Task, Note, Diario e File..."
             className="w-full bg-transparent text-base sm:text-lg font-bold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
           />
           {query ? (

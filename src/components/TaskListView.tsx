@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react'
 import confetti from 'canvas-confetti'
 import {
   Calendar,
-  Paperclip,
   Plus,
   Search,
   CheckCircle2,
@@ -14,7 +13,6 @@ import {
 } from 'lucide-react'
 import type { AppTaskItem } from '../types/task.ts'
 import { PRIORITY_CONFIG } from '../types/task.ts'
-import type { EventAttachment } from '../types/event.ts'
 import { formatRelativeDate, isToday } from '../utils/date.ts'
 import { categoryService, type AppCategoryItem, normalizeCategories } from '../services/categoryService.ts'
 
@@ -23,7 +21,6 @@ interface TaskListViewProps {
   onToggleTask: (taskId: string) => void
   onOpenTaskModal: (task?: AppTaskItem) => void
   onDeleteTask: (taskId: string) => void
-  onPreviewAttachment: (att: EventAttachment) => void
   onCreateCalendarEvent: (task: AppTaskItem) => void
   onQuickAddTask: (title: string) => void
   onOpenGemini?: () => void
@@ -33,7 +30,6 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   tasks,
   onToggleTask,
   onOpenTaskModal,
-  onPreviewAttachment,
   onCreateCalendarEvent,
   onQuickAddTask,
   onOpenGemini,
@@ -369,7 +365,6 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
             const pConf = PRIORITY_CONFIG[task.priority]
             const subtasksCount = task.subtasks?.length || 0
             const completedSubtasks = task.subtasks?.filter((s) => s.completed).length || 0
-            const attachmentsCount = task.attachments?.length || 0
 
             const isExpired =
               task.dueDate &&
@@ -459,20 +454,6 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                             {completedSubtasks}/{subtasksCount} checklist
                           </span>
                         </span>
-                      )}
-
-                      {/* Attachments pill */}
-                      {attachmentsCount > 0 && (
-                        <div
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            if (task.attachments?.[0]) onPreviewAttachment(task.attachments[0])
-                          }}
-                          className="flex items-center space-x-1 text-[11px] font-bold text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-950/60 hover:bg-purple-200 px-2.5 py-0.5 rounded-lg transition"
-                        >
-                          <Paperclip className="w-3 h-3" />
-                          <span>{attachmentsCount} allegati</span>
-                        </div>
                       )}
                     </div>
                   </div>

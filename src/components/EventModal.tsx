@@ -4,24 +4,15 @@ import {
   Calendar,
   Clock,
   MapPin,
-  Paperclip,
-  Upload,
   Trash2,
-  FileText,
-  Image as ImageIcon,
   Check,
   Loader2,
-  Mic,
-  Music,
   Share2,
-  Pencil,
   Copy,
 } from 'lucide-react'
-import type { AppCalendarEvent, EventAttachment } from '../types/event.ts'
+import type { AppCalendarEvent } from '../types/event.ts'
 import { api } from '../services/api.ts'
 import { googleClientSide, type GoogleCalendarOption } from '../services/googleClientSide.ts'
-import { formatFileSize, getFileTypeCategory } from '../utils/file.ts'
-import { AudioRecorder } from './AudioRecorder.tsx'
 import { CategoryPicker } from './CategoryPicker.tsx'
 import { ShareEventModal } from './ShareEventModal.tsx'
 import { normalizeCategories } from '../services/categoryService.ts'
@@ -32,7 +23,6 @@ interface EventModalProps {
   onClose: () => void
   onSave: (event: AppCalendarEvent) => void
   onDelete?: (eventId: string) => void
-  onPreviewAttachment?: (att: EventAttachment) => void
 }
 
 // Helper per calcolare data e orario locale con minuti arrotondati a multipli di 5
@@ -78,7 +68,6 @@ export const EventModal: React.FC<EventModalProps> = ({
   onClose,
   onSave,
   onDelete,
-  onPreviewAttachment,
 }) => {
   const [isDuplicateMode, setIsDuplicateMode] = useState(false)
   const isEditing = Boolean(event?.id) && !isDuplicateMode
@@ -107,14 +96,9 @@ export const EventModal: React.FC<EventModalProps> = ({
     event ? toLocalInputValue(event.end || event.start, Boolean(event.allDay)) : defaultEnd
   )
   const [categories, setCategories] = useState<string[]>(() => normalizeCategories(event))
-  const [attachments, setAttachments] = useState<EventAttachment[]>(event?.attachments || [])
-  const [isUploading, setIsUploading] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
-  const [dragActive, setDragActive] = useState(false)
-  const [showAudioRecorder, setShowAudioRecorder] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [isShareModalOpen, setIsShareModalOpen] = useState(false)
-  const [editingAttMetaId, setEditingAttMetaId] = useState<string | null>(null)
 
   React.useEffect(() => {
     if (!googleClientSide.isConnected()) return
@@ -178,72 +162,6 @@ export const EventModal: React.FC<EventModalProps> = ({
     }
   }
 
-  async function handleRemoveAttachment(att: EventAttachment) {
-    const ok = window.confirm(
-      `Vuoi eliminare definitivamente l'allegato "${att.name}" anche da Google Drive / archivio?`
-    )
-    if (!ok) return
-    setAttachments((prev) => prev.filter((a) => a.id !== att.id))
-    try {
-      await api.deleteAttachment(att.id)
-    } catch (e) {
-      console.warn('Errore cancellazione fisica allegato:', e)
-    }
-  }
-
-  async function handleFileUpload(files: FileList | null) {
-    if (!files || files.length === 0) return
-    setIsUploading(true)
-
-    try {
-      const uploadPromises = Array.from(files).map((f) =>
-        api.uploadFile(f, [], { source: 'agenda' })
-      )
-      const uploadedResults = await Promise.all(uploadPromises)
-
-      const newAtts: EventAttachment[] = uploadedResults.map((u) => ({
-        id: u.id,
-        name: u.name,
-        title: u.title,
-        note: u.note,
-        mimeType: u.mimeType,
-        size: u.size,
-        webViewLink: u.webViewLink,
-        webContentLink: u.webContentLink,
-        isLocal: u.isLocal,
-      }))
-
-      setAttachments((prev) => [...prev, ...newAtts])
-    } catch (err) {
-      console.error('Errore upload:', err)
-      alert('Si è verificato un errore durante il caricamento del file.')
-    } finally {
-      setIsUploading(false)
-    }
-  }
-
-  async function handleSaveVoiceMemo(audioFile: File) {
-    setIsUploading(true)
-    try {
-      const uploaded = await api.uploadFile(audioFile, [], { source: 'agenda' })
-      setAttachments((prev) => [
-        ...prev,
-        {
-          id: uploaded.id,
-          name: uploaded.name,
-          mimeType: uploaded.mimeType,
-          size: uploaded.size,
-          webViewLink: uploaded.webViewLink,
-          webContentLink: uploaded.webContentLink,
-          isLocal: uploaded.isLocal,
-        },
-      ])
-      setShowAudioRecorder(false)
-    } finally {
-      setIsUploading(false)
-    }
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!title.trim()) return
@@ -262,7 +180,6 @@ export const EventModal: React.FC<EventModalProps> = ({
         allDay,
         categories,
         category: categories.length > 0 ? categories.join(',') : undefined,
-        attachments,
         calendarId: effectiveCalId,
         calendarName: chosenCal?.summary || (!isDuplicateMode ? event?.calendarName : undefined),
         calendarColor: chosenCal
@@ -508,209 +425,6 @@ export const EventModal: React.FC<EventModalProps> = ({
               className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm placeholder-slate-400 focus:ring-2 focus:ring-sky-400 outline-none resize-none font-medium"
             />
           </div>
-
-          {/* ALLEGATI GOOGLE DRIVE / FILE */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="flex items-center space-x-1.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                <Paperclip className="w-3.5 h-3.5 text-indigo-500" />
-                <span>Allegati (Google Drive)</span>
-              </label>
-
-              <button
-                type="button"
-                onClick={() => setShowAudioRecorder((v) => !v)}
-                className="flex items-center space-x-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
-              >
-                <Mic className="w-3.5 h-3.5" />
-                <span>{showAudioRecorder ? 'Chiudi Vocale' : '+ Nota Vocale'}</span>
-              </button>
-            </div>
-
-            {/* Audio Recorder Component */}
-            {showAudioRecorder && (
-              <div className="mb-3">
-                <AudioRecorder
-                  onSaveAudio={handleSaveVoiceMemo}
-                  onCancel={() => setShowAudioRecorder(false)}
-                />
-              </div>
-            )}
-
-            {/* Drag & Drop Upload Zone */}
-            <div
-              onDragOver={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                setDragActive(true)
-              }}
-              onDragEnter={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                setDragActive(true)
-              }}
-              onDragLeave={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                setDragActive(false)
-              }}
-              onDrop={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                setDragActive(false)
-                if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-                  handleFileUpload(e.dataTransfer.files)
-                }
-              }}
-              className={`relative border-2 border-dashed rounded-2xl p-4 text-center transition cursor-pointer ${
-                dragActive
-                  ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/40'
-                  : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-slate-50'
-              }`}
-            >
-              <input
-                type="file"
-                multiple
-                onChange={(e) => handleFileUpload(e.target.files)}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                disabled={isUploading}
-              />
-              <div className="flex flex-col items-center justify-center space-y-1">
-                {isUploading ? (
-                  <>
-                    <Loader2 className="w-6 h-6 text-indigo-500 animate-spin" />
-                    <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                      Caricamento su Google Drive in corso...
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <div className="p-2 rounded-xl bg-white dark:bg-slate-800 shadow-sm text-indigo-600">
-                      <Upload className="w-4 h-4" />
-                    </div>
-                    <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                      Trascina qui i tuoi allegati o <span className="text-indigo-600 dark:text-indigo-400 underline">sfoglia</span>
-                    </p>
-                    <p className="text-[11px] text-slate-400 font-medium">
-                      Foto, PDF, ricevute, documenti (fino a 50MB)
-                    </p>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Lista Allegati caricati */}
-            {attachments.length > 0 && (
-              <div className="mt-3 space-y-2">
-                {attachments.map((att) => {
-                  const cat = getFileTypeCategory(att.mimeType, att.name)
-                  const isEditingMeta = editingAttMetaId === att.id
-                  return (
-                    <div
-                      key={att.id}
-                      className="p-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xs space-y-2"
-                    >
-                      <div className="flex items-center justify-between group">
-                        <button
-                          type="button"
-                          onClick={() => onPreviewAttachment && onPreviewAttachment(att)}
-                          className="flex items-center space-x-2.5 overflow-hidden text-left flex-1 hover:text-indigo-600 transition cursor-pointer"
-                        >
-                          <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 shrink-0">
-                            {cat === 'image' ? (
-                              <ImageIcon className="w-4 h-4" />
-                            ) : cat === 'audio' ? (
-                              <Music className="w-4 h-4" />
-                            ) : (
-                              <FileText className="w-4 h-4" />
-                            )}
-                          </div>
-                          <div className="truncate">
-                            <p className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate group-hover:text-indigo-600">
-                              {att.title || att.name}
-                            </p>
-                            <p className="text-xs text-slate-500 font-medium truncate">
-                              {att.title ? `${att.name} • ` : ''}
-                              {formatFileSize(att.size)}
-                              {att.note ? ` • 📝 ${att.note}` : ''}
-                            </p>
-                          </div>
-                        </button>
-
-                        <div className="flex items-center space-x-1 ml-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEditingAttMetaId(isEditingMeta ? null : att.id)
-                            }
-                            className="p-1.5 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
-                            title="Inserisci o modifica Titolo e Nota dell'allegato"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveAttachment(att)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl transition cursor-pointer"
-                            title="Elimina definitivamente l'allegato"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {isEditingMeta && (
-                        <div className="pt-2 border-t border-slate-100 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <input
-                            type="text"
-                            value={att.title || ''}
-                            onChange={(e) => {
-                              const val = e.target.value
-                              setAttachments((prev) =>
-                                prev.map((a) => (a.id === att.id ? { ...a, title: val } : a))
-                              )
-                            }}
-                            onBlur={() => {
-                              api
-                                .updateAttachmentDetails(att.id, {
-                                  title: att.title,
-                                  note: att.note,
-                                  categories,
-                                })
-                                .catch(() => {})
-                            }}
-                            placeholder="Titolo allegato..."
-                            className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-sky-400"
-                          />
-                          <input
-                            type="text"
-                            value={att.note || ''}
-                            onChange={(e) => {
-                              const val = e.target.value
-                              setAttachments((prev) =>
-                                prev.map((a) => (a.id === att.id ? { ...a, note: val } : a))
-                              )
-                            }}
-                            onBlur={() => {
-                              api
-                                .updateAttachmentDetails(att.id, {
-                                  title: att.title,
-                                  note: att.note,
-                                  categories,
-                                })
-                                .catch(() => {})
-                            }}
-                            placeholder="Nota sull'allegato..."
-                            className="px-3 py-1.5 rounded-xl bg-[#fffbeb] dark:bg-slate-900 border border-amber-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-400"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
         </form>
 
         {/* Modal Footer */}
@@ -818,7 +532,6 @@ export const EventModal: React.FC<EventModalProps> = ({
             allDay,
             categories,
             category: categories.length > 0 ? categories.join(',') : undefined,
-            attachments,
           }}
           onClose={() => setIsShareModalOpen(false)}
         />

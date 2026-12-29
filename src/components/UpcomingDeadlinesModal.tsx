@@ -8,9 +8,12 @@ import {
   AlertCircle,
   Sparkles,
   MapPin,
+  FileText,
 } from 'lucide-react'
 import type { AppCalendarEvent } from '../types/event.ts'
 import type { AppTaskItem, TaskPriority } from '../types/task.ts'
+import type { UploadedAttachment } from '../types/attachment.ts'
+import { formatDocId } from '../types/attachment.ts'
 import { categoryService } from '../services/categoryService.ts'
 import {
   format,
@@ -25,8 +28,10 @@ interface UpcomingDeadlinesModalProps {
   onClose: () => void
   events: AppCalendarEvent[]
   tasks: AppTaskItem[]
+  attachments?: UploadedAttachment[]
   onSelectEvent: (event: AppCalendarEvent) => void
   onSelectTask: (task: AppTaskItem) => void
+  onPreviewAttachment?: (att: UploadedAttachment) => void
 }
 
 const PRIORITY_ORDER: Record<TaskPriority, number> = {
@@ -63,7 +68,8 @@ function extractLocalDateStr(isoOrDate?: string): string {
 
 export function getTomorrowDeadlinesCount(
   events: AppCalendarEvent[],
-  tasks: AppTaskItem[]
+  tasks: AppTaskItem[],
+  attachments: UploadedAttachment[] = []
 ): number {
   const tomorrowStr = format(addDays(new Date(), 1), 'yyyy-MM-dd')
   const tomorrowEvents = events.filter((e) => {
@@ -72,7 +78,8 @@ export function getTomorrowDeadlinesCount(
     return startStr === tomorrowStr || (tomorrowStr >= startStr && tomorrowStr <= endStr)
   })
   const tomorrowTasks = tasks.filter((t) => !t.completed && t.dueDate === tomorrowStr)
-  return tomorrowEvents.length + tomorrowTasks.length
+  const tomorrowFiles = attachments.filter((a) => a.expiryDate?.slice(0, 10) === tomorrowStr)
+  return tomorrowEvents.length + tomorrowTasks.length + tomorrowFiles.length
 }
 
 export const UpcomingDeadlinesModal: React.FC<UpcomingDeadlinesModalProps> = ({
@@ -80,8 +87,10 @@ export const UpcomingDeadlinesModal: React.FC<UpcomingDeadlinesModalProps> = ({
   onClose,
   events,
   tasks,
+  attachments = [],
   onSelectEvent,
   onSelectTask,
+  onPreviewAttachment,
 }) => {
   if (!isOpen) return null
 
@@ -116,23 +125,47 @@ export const UpcomingDeadlinesModal: React.FC<UpcomingDeadlinesModalProps> = ({
       })
   }
 
-  // Eventi e Task di Domani (evidenziati in cima se presenti)
+  // File con scadenza valorizzata
+  function filterFilesInRange(minStr: string, maxStr: string): UploadedAttachment[] {
+    return attachments
+      .filter((a) => {
+        const exp = a.expiryDate?.slice(0, 10)
+        return Boolean(exp && exp >= minStr && exp <= maxStr)
+      })
+      .sort((a, b) => (a.expiryDate || '').localeCompare(b.expiryDate || ''))
+  }
+
+  // Eventi, Task e File di Domani (evidenziati in cima se presenti)
   const tomorrowEvents = filterEventsInRange(tomorrowStr, tomorrowStr)
   const tomorrowTasks = filterTasksInRange(tomorrowStr, tomorrowStr)
-  const hasTomorrowItems = tomorrowEvents.length + tomorrowTasks.length > 0
+  const tomorrowFiles = filterFilesInRange(tomorrowStr, tomorrowStr)
+  const hasTomorrowItems =
+    tomorrowEvents.length + tomorrowTasks.length + tomorrowFiles.length > 0
 
   // Questa settimana (da oggi a domenica corrente)
   const thisWeekEvents = filterEventsInRange(todayStr, thisWeekEndStr)
   const thisWeekTasks = filterTasksInRange(todayStr, thisWeekEndStr)
+  const thisWeekFiles = filterFilesInRange(todayStr, thisWeekEndStr)
 
   // Settimana prossima (da lunedì prossimo a domenica prossima)
   const nextWeekEvents = filterEventsInRange(nextWeekStartStr, nextWeekEndStr)
   const nextWeekTasks = filterTasksInRange(nextWeekStartStr, nextWeekEndStr)
+  const nextWeekFiles = filterFilesInRange(nextWeekStartStr, nextWeekEndStr)
 
-  // Task scaduti (prima di oggi)
+  // Task e File scaduti (prima di oggi)
   const overdueTasks = pendingTasks
     .filter((t) => t.dueDate && t.dueDate < todayStr)
     .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''))
+  const overdueFiles = attachments
+    .filter((a) => a.expiryDate && a.expiryDate.slice(0, 10) < todayStr)
+    .sort((a, b) => (a.expiryDate || '').localeCompare(b.expiryDate || ''))
+
+  // File in scadenza entro i prossimi 30 giorni (oltre la settimana prossima)
+  const thirtyDaysOutStr = format(addDays(now, 30), 'yyyy-MM-dd')
+  const laterFiles =
+    thirtyDaysOutStr > nextWeekEndStr
+      ? filterFilesInRange(format(addDays(thisWeekEnd, 8), 'yyyy-MM-dd'), thirtyDaysOutStr)
+      : []
 
   // Task senza scadenza (sempre presenti)
   const unscheduledTasks = pendingTasks
@@ -283,6 +316,77 @@ export const UpcomingDeadlinesModal: React.FC<UpcomingDeadlinesModalProps> = ({
     )
   }
 
+  const renderFileRow = (att: UploadedAttachment, highlight = false, isOverdue = false) => {
+    const expStr = att.expiryDate?.slice(0, 10) || ''
+    const isFileTomorrow = expStr === tomorrowStr
+    const isFileToday = expStr === todayStr
+    const docId = formatDocId(att.docNumber, att.date || att.createdTime)
+
+    return (
+      <button
+        key={att.id}
+        type="button"
+        onClick={() => {
+          onClose()
+          onPreviewAttachment?.(att)
+        }}
+        className={`w-full text-left p-3 rounded-2xl border transition flex items-start justify-between gap-3 cursor-pointer hover:shadow-md ${
+          isOverdue
+            ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800'
+            : highlight
+            ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700/80'
+            : 'bg-white dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700/80 hover:border-violet-300'
+        }`}
+      >
+        <div className="flex items-start space-x-2.5 min-w-0">
+          <div
+            className={`p-2 rounded-xl shrink-0 mt-0.5 ${
+              isOverdue
+                ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'
+                : 'bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400'
+            }`}
+          >
+            <FileText className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {docId && (
+                <span className="text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded bg-violet-100 text-violet-900 dark:bg-violet-950/70 dark:text-violet-200 shrink-0">
+                  {docId}
+                </span>
+              )}
+              <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                {att.title || att.name}
+              </span>
+              {isOverdue && (
+                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-md bg-rose-600 text-white">
+                  Scaduto
+                </span>
+              )}
+              {isFileTomorrow && (
+                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-md bg-amber-500 text-white">
+                  Domani
+                </span>
+              )}
+              {isFileToday && (
+                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-md bg-violet-600 text-white">
+                  Oggi
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium capitalize">
+              {`Scadenza file: ${formatDateSafe(expStr, 'EEE d MMM yyyy')}`}
+            </p>
+          </div>
+        </div>
+
+        <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg border shrink-0 bg-violet-50 text-violet-800 border-violet-200 dark:bg-violet-950/60 dark:text-violet-200 dark:border-violet-800">
+          {att.docType || 'File'}
+        </span>
+      </button>
+    )
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/65 backdrop-blur-md animate-in fade-in duration-150 safe-top safe-bottom"
@@ -303,7 +407,7 @@ export const UpcomingDeadlinesModal: React.FC<UpcomingDeadlinesModalProps> = ({
                 Scadenze & Impegni Imminenti
               </h2>
               <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium truncate">
-                Questa settimana, settimana prossima e task senza scadenza
+                Impegni, task e file in scadenza
               </p>
             </div>
           </div>
@@ -323,24 +427,26 @@ export const UpcomingDeadlinesModal: React.FC<UpcomingDeadlinesModalProps> = ({
             <section className="space-y-2">
               <div className="flex items-center space-x-1.5 text-xs font-black uppercase tracking-wider text-amber-700 dark:text-amber-400">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>In programma per Domani ({tomorrowEvents.length + tomorrowTasks.length})</span>
+                <span>In programma per Domani ({tomorrowEvents.length + tomorrowTasks.length + tomorrowFiles.length})</span>
               </div>
               <div className="space-y-2">
                 {tomorrowEvents.map((e) => renderEventRow(e, true))}
                 {tomorrowTasks.map((t) => renderTaskRow(t, true))}
+                {tomorrowFiles.map((f) => renderFileRow(f, true))}
               </div>
             </section>
           )}
 
-          {/* Task scaduti */}
-          {overdueTasks.length > 0 && (
+          {/* Task e File scaduti */}
+          {overdueTasks.length + overdueFiles.length > 0 && (
             <section className="space-y-2">
               <div className="flex items-center space-x-1.5 text-xs font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
                 <AlertCircle className="w-3.5 h-3.5" />
-                <span>Task scaduti da completare ({overdueTasks.length})</span>
+                <span>Scaduti ({overdueTasks.length + overdueFiles.length})</span>
               </div>
               <div className="space-y-2">
                 {overdueTasks.map((t) => renderTaskRow(t, false, true))}
+                {overdueFiles.map((f) => renderFileRow(f, false, true))}
               </div>
             </section>
           )}
@@ -350,13 +456,13 @@ export const UpcomingDeadlinesModal: React.FC<UpcomingDeadlinesModalProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-1.5 text-xs font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
                 <Clock className="w-3.5 h-3.5" />
-                <span>Questa Settimana ({thisWeekEvents.length + thisWeekTasks.length})</span>
+                <span>Questa Settimana ({thisWeekEvents.length + thisWeekTasks.length + thisWeekFiles.length})</span>
               </div>
               <span className="text-[11px] text-slate-400 font-semibold">
                 fino a {formatDateSafe(thisWeekEndStr, 'd MMM')}
               </span>
             </div>
-            {thisWeekEvents.length + thisWeekTasks.length === 0 ? (
+            {thisWeekEvents.length + thisWeekTasks.length + thisWeekFiles.length === 0 ? (
               <p className="text-xs text-slate-400 italic bg-white/70 dark:bg-slate-900/60 p-3 rounded-2xl border border-slate-200/60 dark:border-slate-800">
                 Nessun impegno o scadenza per il resto di questa settimana.
               </p>
@@ -364,6 +470,7 @@ export const UpcomingDeadlinesModal: React.FC<UpcomingDeadlinesModalProps> = ({
               <div className="space-y-2">
                 {thisWeekEvents.map((e) => renderEventRow(e))}
                 {thisWeekTasks.map((t) => renderTaskRow(t))}
+                {thisWeekFiles.map((f) => renderFileRow(f))}
               </div>
             )}
           </section>
@@ -373,13 +480,13 @@ export const UpcomingDeadlinesModal: React.FC<UpcomingDeadlinesModalProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-1.5 text-xs font-black uppercase tracking-wider text-purple-700 dark:text-purple-400">
                 <CalendarDays className="w-3.5 h-3.5" />
-                <span>Settimana Prossima ({nextWeekEvents.length + nextWeekTasks.length})</span>
+                <span>Settimana Prossima ({nextWeekEvents.length + nextWeekTasks.length + nextWeekFiles.length})</span>
               </div>
               <span className="text-[11px] text-slate-400 font-semibold">
                 {formatDateSafe(nextWeekStartStr, 'd MMM')} – {formatDateSafe(nextWeekEndStr, 'd MMM')}
               </span>
             </div>
-            {nextWeekEvents.length + nextWeekTasks.length === 0 ? (
+            {nextWeekEvents.length + nextWeekTasks.length + nextWeekFiles.length === 0 ? (
               <p className="text-xs text-slate-400 italic bg-white/70 dark:bg-slate-900/60 p-3 rounded-2xl border border-slate-200/60 dark:border-slate-800">
                 Nessun impegno o scadenza programmata per la prossima settimana.
               </p>
@@ -387,9 +494,28 @@ export const UpcomingDeadlinesModal: React.FC<UpcomingDeadlinesModalProps> = ({
               <div className="space-y-2">
                 {nextWeekEvents.map((e) => renderEventRow(e))}
                 {nextWeekTasks.map((t) => renderTaskRow(t))}
+                {nextWeekFiles.map((f) => renderFileRow(f))}
               </div>
             )}
           </section>
+
+          {/* File in scadenza entro 30 giorni */}
+          {laterFiles.length > 0 && (
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-1.5 text-xs font-black uppercase tracking-wider text-violet-700 dark:text-violet-400">
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>File in scadenza (prossimi 30 giorni) ({laterFiles.length})</span>
+                </div>
+                <span className="text-[11px] text-slate-400 font-semibold">
+                  fino a {formatDateSafe(thirtyDaysOutStr, 'd MMM')}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {laterFiles.map((f) => renderFileRow(f))}
+              </div>
+            </section>
+          )}
 
           {/* Task senza scadenza (sempre presenti) */}
           <section className="space-y-2">

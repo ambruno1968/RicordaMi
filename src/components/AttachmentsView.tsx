@@ -20,9 +20,6 @@ import {
   Monitor,
   Hash,
   TableProperties,
-  CalendarDays,
-  CheckSquare,
-  StickyNote,
 } from 'lucide-react'
 import type { DocumentStorageFormat, UploadedAttachment } from '../types/attachment.ts'
 import { formatDocId, getExpiryStatus } from '../types/attachment.ts'
@@ -275,12 +272,12 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
 
   return (
     <div className="h-full min-h-0 flex flex-col gap-2.5 max-w-5xl w-full mx-auto">
-      {/* Barra Compatta Documenti Sempre Visibile */}
+      {/* Barra Compatta File Sempre Visibile */}
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 bg-white/95 dark:bg-slate-900/95 px-3 py-2 rounded-xl border border-purple-200/80 dark:border-slate-800 shadow-xs">
         <div className="flex items-center gap-2 min-w-0">
           <Paperclip className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
           <span className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white truncate">
-            Documenti ({filteredAttachments.length})
+            File ({filteredAttachments.length})
           </span>
         </div>
 
@@ -330,11 +327,11 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center space-x-1.5 text-white">
-              <span>Gestione Documenti &amp; Allegati</span>
+              <span>Gestione File</span>
               <Paperclip className="w-5 h-5 text-violet-200 dark:text-violet-400 shrink-0" />
             </h1>
             <p className="text-violet-100 dark:text-zinc-300 text-xs sm:text-sm mt-0.5 font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span>{realAttachments.length} documenti archiviati</span>
+              <span>{realAttachments.length} file archiviati</span>
               <span>•</span>
               <span>
                 {isGoogleDriveConfigured
@@ -524,49 +521,6 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                 >
                   {hasCustomTitle ? att.title : att.name}
                 </span>
-
-                {/* Icona origine documento (Agenda / Task / Note / Documenti) */}
-                {(() => {
-                  const src = att.source || 'documenti'
-                  if (src === 'agenda') {
-                    return (
-                      <span
-                        className="inline-flex items-center justify-center p-1 rounded-md bg-indigo-50 text-indigo-600 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800 shrink-0"
-                        title="Origine: Agenda"
-                      >
-                        <CalendarDays className="w-3 h-3" />
-                      </span>
-                    )
-                  }
-                  if (src === 'task') {
-                    return (
-                      <span
-                        className="inline-flex items-center justify-center p-1 rounded-md bg-emerald-50 text-emerald-600 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 shrink-0"
-                        title="Origine: Task"
-                      >
-                        <CheckSquare className="w-3 h-3" />
-                      </span>
-                    )
-                  }
-                  if (src === 'note') {
-                    return (
-                      <span
-                        className="inline-flex items-center justify-center p-1 rounded-md bg-amber-50 text-amber-600 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800 shrink-0"
-                        title="Origine: Note"
-                      >
-                        <StickyNote className="w-3 h-3" />
-                      </span>
-                    )
-                  }
-                  return (
-                    <span
-                      className="inline-flex items-center justify-center p-1 rounded-md bg-violet-50 text-violet-600 border border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800 shrink-0"
-                      title="Origine: Documenti"
-                    >
-                      <Paperclip className="w-3 h-3" />
-                    </span>
-                  )
-                })()}
 
                 {/* Categorie compatte */}
                 {attCategories.length > 0 && (

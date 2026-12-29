@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.0.4'
+export const APP_VERSION = 'v2.1.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.0.4',
+  version: '2.1.0',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,19 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.1.0',
+    date: '29/12/2026',
+    title: 'Sezione File Autonoma, Scadenze File & Pallini solo Oggi',
+    type: 'minor',
+    changes: [
+      'Rimossa la gestione degli allegati da Agenda (EventModal, CalendarView), Task (TaskModal, TaskListView) e dai task completati nel Diario: i file risiedono ora esclusivamente nella sezione autonoma dedicata (le Note vocali restano attive).',
+      'Rimossa la logica di origine incrociata (Agenda/Task/Note/Documenti) e i relativi badge da App, AttachmentsView e AttachmentModal.',
+      'Rinominata la sezione "Documenti" in "File" nella barra di navigazione (desktop e mobile), in Home (TodayView), Diario e Ricerca veloce.',
+      'Aggiunte le scadenze dei File (expiryDate) in "Scadenze & Impegni Imminenti" (Domani, Scaduti, Questa Settimana, Settimana Prossima e prossimi 30 giorni) con apertura diretta dell\'anteprima.',
+      'Pallini nella navbar aggiornati: su Task solo per scadenze effettive del giorno (esclusi task ripetitivi); su File solo per file in scadenza oggi.',
+    ],
+  },
   {
     version: '2.0.4',
     date: '29/12/2026',
