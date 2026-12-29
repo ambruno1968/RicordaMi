@@ -1,6 +1,6 @@
 import type { AppCalendarEvent } from '../types/event.ts'
 import type { AppTaskItem } from '../types/task.ts'
-import type { UploadedAttachment } from '../types/attachment.ts'
+import { getNextDocNumber, type UploadedAttachment } from '../types/attachment.ts'
 import type { AppNoteItem } from '../types/note.ts'
 import type { AppDiaryEntry } from '../types/diary.ts'
 import { localDB } from './db.ts'
@@ -147,6 +147,33 @@ function buildStatus(): GoogleStatus {
   }
 }
 
+// Prenotazione atomica del numero sequenziale ID documento (sicura anche per upload paralleli via Promise.all)
+let lastReservedDocNumber = 0
+let docNumberLock: Promise<void> = Promise.resolve()
+
+async function reserveNextDocNumber(requested?: number): Promise<number> {
+  let resolveLock!: () => void
+  const prevLock = docNumberLock
+  docNumberLock = new Promise<void>((res) => {
+    resolveLock = res
+  })
+  await prevLock
+  try {
+    const existing = await localDB.getAllAttachments().catch(() => [] as UploadedAttachment[])
+    const dbNext = getNextDocNumber(existing)
+    if (typeof requested === 'number' && Number.isFinite(requested) && requested > 0) {
+      const clean = Math.floor(requested)
+      lastReservedDocNumber = Math.max(lastReservedDocNumber, dbNext - 1, clean)
+      return clean
+    }
+    const next = Math.max(dbNext, lastReservedDocNumber + 1)
+    lastReservedDocNumber = next
+    return next
+  } finally {
+    resolveLock()
+  }
+}
+
 export const api = {
   /**
    * Snapshot istantaneo dalla cache locale per un avvio immediato dell'app.
@@ -286,13 +313,25 @@ export const api = {
   async uploadFile(
     file: File,
     categories: string[] = [],
-    meta?: { title?: string; note?: string; date?: string }
+    meta?: {
+      title?: string
+      note?: string
+      date?: string
+      docNumber?: number
+      docType?: string
+      storageFormat?: 'cartaceo' | 'digitale'
+      hasFile?: boolean
+    }
   ): Promise<UploadedAttachment> {
     const cleanCats = categories.filter((c) => c && c.trim().length > 0)
     const cleanTitle = meta?.title?.trim() || undefined
     const cleanNote = meta?.note?.trim() || undefined
     const cleanDate = meta?.date?.trim() || new Date().toISOString().slice(0, 10)
-    const dataUrl = await readFileAsDataUrl(file)
+    const cleanDocNumber = await reserveNextDocNumber(meta?.docNumber)
+    const cleanDocType = meta?.docType?.trim() || undefined
+    const cleanFormat: 'cartaceo' | 'digitale' = meta?.storageFormat || 'digitale'
+    const effectiveHasFile = meta?.hasFile !== undefined ? meta.hasFile : true
+    const dataUrl = effectiveHasFile ? await readFileAsDataUrl(file) : ''
 
     if (googleClientSide.isConnected()) {
       try {
@@ -300,9 +339,15 @@ export const api = {
           title: cleanTitle,
           note: cleanNote,
           date: cleanDate,
+          docNumber: cleanDocNumber,
+          docType: cleanDocType,
+          storageFormat: cleanFormat,
+          hasFile: effectiveHasFile,
         })
         await localDB.saveAttachment(driveAttachment)
-        await localDB.cacheFileData(driveAttachment.id, file.name, file.type, dataUrl)
+        if (effectiveHasFile && dataUrl) {
+          await localDB.cacheFileData(driveAttachment.id, file.name, file.type, dataUrl)
+        }
         return driveAttachment
       } catch (err) {
         console.warn('[Google Drive] Upload diretto fallito, salvataggio locale:', err)
@@ -316,8 +361,12 @@ export const api = {
       title: cleanTitle,
       note: cleanNote,
       date: cleanDate,
+      docNumber: cleanDocNumber,
+      docType: cleanDocType,
+      storageFormat: cleanFormat,
+      hasFile: effectiveHasFile,
       mimeType: file.type || 'application/octet-stream',
-      size: file.size,
+      size: effectiveHasFile ? file.size : 0,
       createdTime: new Date().toISOString(),
       isLocal: true,
       categories: cleanCats,
@@ -325,13 +374,63 @@ export const api = {
     }
 
     await localDB.saveAttachment(localAttachment)
-    await localDB.cacheFileData(localId, file.name, file.type, dataUrl)
+    if (effectiveHasFile && dataUrl) {
+      await localDB.cacheFileData(localId, file.name, file.type, dataUrl)
+    }
     return localAttachment
+  },
+
+  async createDocumentRecord(
+    meta: {
+      title: string
+      note?: string
+      date?: string
+      docNumber?: number
+      docType?: string
+      storageFormat?: 'cartaceo' | 'digitale'
+    },
+    categories: string[] = []
+  ): Promise<UploadedAttachment> {
+    const cleanTitle = meta.title.trim() || 'Documento senza titolo'
+    const resolvedFormat: 'cartaceo' | 'digitale' = meta.storageFormat || 'digitale'
+    const resolvedNumber = await reserveNextDocNumber(meta.docNumber)
+    const numPrefix = `ID_${String(resolvedNumber).padStart(3, '0')}_`
+    const safeSlug = cleanTitle
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 48)
+    const fileName = `${numPrefix}${safeSlug || 'documento'}.txt`
+    const summaryLines = [
+      `ID Documento: #${String(resolvedNumber).padStart(3, '0')}`,
+      `Titolo: ${cleanTitle}`,
+      meta.docType ? `Tipologia: ${meta.docType}` : '',
+      `Formato: ${resolvedFormat === 'cartaceo' ? 'Cartaceo' : 'Digitale'}`,
+      meta.date ? `Data: ${meta.date}` : '',
+      meta.note ? `\nNote:\n${meta.note}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+    const markerFile = new File([summaryLines], fileName, { type: 'text/plain' })
+    return this.uploadFile(markerFile, categories, {
+      ...meta,
+      docNumber: resolvedNumber,
+      title: cleanTitle,
+      storageFormat: resolvedFormat,
+      hasFile: false,
+    })
   },
 
   async updateAttachmentDetails(
     id: string,
-    updates: { title?: string; note?: string; date?: string; categories?: string[] }
+    updates: {
+      title?: string
+      note?: string
+      date?: string
+      docNumber?: number
+      docType?: string
+      storageFormat?: 'cartaceo' | 'digitale'
+      categories?: string[]
+    }
   ): Promise<UploadedAttachment | null> {
     const allLocal = await localDB.getAllAttachments()
     const existing = allLocal.find((a) => a.id === id)
@@ -348,6 +447,18 @@ export const api = {
       updates.date !== undefined
         ? updates.date.trim() || undefined
         : existing?.date || existing?.createdTime?.slice(0, 10)
+    const nextDocNumber =
+      updates.docNumber !== undefined
+        ? updates.docNumber && updates.docNumber > 0
+          ? Math.floor(updates.docNumber)
+          : undefined
+        : existing?.docNumber
+    const nextDocType =
+      updates.docType !== undefined ? updates.docType.trim() || undefined : existing?.docType
+    const nextFormat: 'cartaceo' | 'digitale' =
+      updates.storageFormat !== undefined
+        ? updates.storageFormat
+        : existing?.storageFormat || 'digitale'
 
     let updated: UploadedAttachment | null = null
     if (existing) {
@@ -356,6 +467,9 @@ export const api = {
         title: nextTitle,
         note: nextNote,
         date: nextDate,
+        docNumber: nextDocNumber,
+        docType: nextDocType,
+        storageFormat: nextFormat,
         categories: nextCats,
         category: nextCats.length > 0 ? nextCats.join(',') : undefined,
       }
@@ -369,6 +483,10 @@ export const api = {
           title: nextTitle,
           note: nextNote,
           date: nextDate,
+          docNumber: nextDocNumber,
+          docType: nextDocType,
+          storageFormat: nextFormat,
+          hasFile: existing?.hasFile,
         })
       } catch (err) {
         console.warn('[Google Drive] Aggiornamento dettagli allegato fallito:', err)
@@ -448,6 +566,10 @@ export const api = {
             title: df.title || loc?.title,
             note: df.note || loc?.note,
             date: df.date || loc?.date || df.createdTime?.slice(0, 10),
+            docNumber: df.docNumber ?? loc?.docNumber,
+            docType: df.docType || loc?.docType,
+            storageFormat: df.storageFormat || loc?.storageFormat || 'digitale',
+            hasFile: df.hasFile !== undefined ? df.hasFile : loc?.hasFile !== false,
             categories: mergedCats,
             category: mergedCats && mergedCats.length > 0 ? mergedCats.join(',') : undefined,
           }

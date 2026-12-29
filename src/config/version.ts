@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.11.0'
+export const APP_VERSION = 'v1.12.0'
 
 export interface AppCredits {
   appName: string
@@ -24,8 +24,8 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.11.0',
-  releaseDate: '28 Dicembre 2026',
+  version: '1.12.0',
+  releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
   description:
@@ -35,6 +35,18 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.12.0',
+    date: '29/12/2026',
+    title: 'Nuovo Documento con ID Sequenziale, Tipologie Manuali, Cartaceo/Digitale & Menù a Tre Puntini',
+    type: 'minor',
+    changes: [
+      'Sostituito il pulsante "Carica" nella sezione Documenti con "Nuovo", che apre il popup dedicato con Titolo, Data, Tipologia, ID sequenziale (#001, #002...), opzione Digitale/Cartaceo, area drag & drop, Nota/Ubicazione e Categorie.',
+      'Aggiunto l\'elenco essenziale delle tipologie di documento gestibile manualmente (Aggiungi, Rinomina, Elimina e Ripristina predefiniti).',
+      'Possibilità di catalogare documenti cartacei di casa anche senza allegare un file (salvati come scheda sincronizzata); i documenti caricati da Task, Eventi e Note vocali restano invariati e ricevono automaticamente un ID sequenziale con formato predefinito Digitale.',
+      'Riorganizzata la barra superiore spostando Account Google, Sincronizza, Tema, Installa PWA e Guida rapida nel nuovo menù a tre puntini (⋮) per evitare sovrapposizioni con il logo RicordaMi.',
+    ],
+  },
   {
     version: '1.11.0',
     date: '28/12/2026',

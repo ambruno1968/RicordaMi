@@ -1630,7 +1630,13 @@ class GoogleClientSide {
     categories: string[],
     title?: string,
     note?: string,
-    date?: string
+    date?: string,
+    docMeta?: {
+      docNumber?: number
+      docType?: string
+      storageFormat?: 'cartaceo' | 'digitale'
+      hasFile?: boolean
+    }
   ): { description: string; appProperties: Record<string, string> } {
     const cleanCats = categories.filter((c) => c && c.trim().length > 0)
     const cleanTitle = (title || '').trim()
@@ -1650,16 +1656,50 @@ class GoogleClientSide {
       ricordami_date: cleanDate,
     }
 
+    if (docMeta) {
+      if (docMeta.docNumber !== undefined) {
+        appProperties.ricordami_doc_num =
+          docMeta.docNumber && docMeta.docNumber > 0 ? String(Math.floor(docMeta.docNumber)) : ''
+      }
+      if (docMeta.docType !== undefined) {
+        appProperties.ricordami_doc_type = docMeta.docType.trim().slice(0, 60)
+      }
+      if (docMeta.storageFormat !== undefined) {
+        appProperties.ricordami_format = docMeta.storageFormat
+      }
+      if (docMeta.hasFile !== undefined) {
+        appProperties.ricordami_no_file = docMeta.hasFile ? '0' : '1'
+      }
+    }
+
     return { description, appProperties }
   }
 
   private parseDriveTitleAndNote(
     description?: string,
     appProperties?: Record<string, string>
-  ): { title?: string; note?: string; date?: string } {
+  ): {
+    title?: string
+    note?: string
+    date?: string
+    docNumber?: number
+    docType?: string
+    storageFormat?: 'cartaceo' | 'digitale'
+    hasFile?: boolean
+  } {
     const date = appProperties?.ricordami_date?.trim() || undefined
+    const rawNum = appProperties?.ricordami_doc_num
+    const parsedNum = rawNum !== undefined && rawNum !== '' ? Number(rawNum) : NaN
+    const docNumber = Number.isFinite(parsedNum) && parsedNum > 0 ? Math.floor(parsedNum) : undefined
+    const docType = appProperties?.ricordami_doc_type?.trim() || undefined
+    const rawFormat = appProperties?.ricordami_format
+    const storageFormat: 'cartaceo' | 'digitale' | undefined =
+      rawFormat === 'cartaceo' || rawFormat === 'digitale' ? rawFormat : undefined
+    const hasFile = appProperties?.ricordami_no_file === '1' ? false : true
+    const extraMeta = { date, docNumber, docType, storageFormat, hasFile }
+
     const rawDesc = description || ''
-    if (!rawDesc.trim()) return { date }
+    if (!rawDesc.trim()) return extraMeta
 
     if (appProperties && appProperties.ricordami_tlen !== undefined) {
       const tlen = Number(appProperties.ricordami_tlen || 0)
@@ -1669,21 +1709,21 @@ class GoogleClientSide {
         return {
           title: title || undefined,
           note: note || undefined,
-          date,
+          ...extraMeta,
         }
       }
       return {
         note: rawDesc.trim() || undefined,
-        date,
+        ...extraMeta,
       }
     }
 
     // Ignora vecchie descrizioni di sistema automatiche
     if (rawDesc.startsWith('Allegato caricato tramite ')) {
-      return { date }
+      return extraMeta
     }
 
-    return { note: rawDesc.trim() || undefined, date }
+    return { note: rawDesc.trim() || undefined, ...extraMeta }
   }
 
   private isVoiceNoteFile(mimeType?: string, fileName?: string): boolean {
@@ -1816,7 +1856,15 @@ class GoogleClientSide {
   public async uploadFile(
     file: File,
     categories: string[] = [],
-    meta?: { title?: string; note?: string; date?: string }
+    meta?: {
+      title?: string
+      note?: string
+      date?: string
+      docNumber?: number
+      docType?: string
+      storageFormat?: 'cartaceo' | 'digitale'
+      hasFile?: boolean
+    }
   ): Promise<UploadedAttachment> {
     const isVoice = this.isVoiceNoteFile(file.type, file.name)
     const folderId = isVoice
@@ -1828,11 +1876,18 @@ class GoogleClientSide {
     const closeDelim = `\r\n--${boundary}--`
 
     const cleanCats = categories.filter((c) => c && c.trim().length > 0)
+    const effectiveHasFile = meta?.hasFile !== undefined ? meta.hasFile : true
     const { description, appProperties } = this.buildDriveDescriptionAndProps(
       cleanCats,
       meta?.title,
       meta?.note,
-      meta?.date
+      meta?.date,
+      {
+        docNumber: meta?.docNumber,
+        docType: meta?.docType,
+        storageFormat: meta?.storageFormat || 'digitale',
+        hasFile: effectiveHasFile,
+      }
     )
 
     const metadata: Record<string, any> = {
@@ -1888,6 +1943,10 @@ class GoogleClientSide {
       date:
         parsedMeta.date ??
         (meta?.date?.trim() || (uploaded.createdTime || new Date().toISOString()).slice(0, 10)),
+      docNumber: parsedMeta.docNumber ?? meta?.docNumber,
+      docType: parsedMeta.docType ?? (meta?.docType?.trim() || undefined),
+      storageFormat: parsedMeta.storageFormat ?? meta?.storageFormat ?? 'digitale',
+      hasFile: parsedMeta.hasFile !== undefined ? parsedMeta.hasFile : effectiveHasFile,
       mimeType: uploaded.mimeType || file.type,
       size: Number(uploaded.size || file.size),
       webViewLink: uploaded.webViewLink || `https://drive.google.com/file/d/${uploaded.id}/view`,
@@ -1901,14 +1960,29 @@ class GoogleClientSide {
 
   public async updateDriveFileMetadata(
     fileId: string,
-    payload: { categories?: string[]; title?: string; note?: string; date?: string }
+    payload: {
+      categories?: string[]
+      title?: string
+      note?: string
+      date?: string
+      docNumber?: number
+      docType?: string
+      storageFormat?: 'cartaceo' | 'digitale'
+      hasFile?: boolean
+    }
   ): Promise<void> {
     const cleanCats = (payload.categories || []).filter((c) => c && c.trim().length > 0)
     const { description, appProperties } = this.buildDriveDescriptionAndProps(
       cleanCats,
       payload.title,
       payload.note,
-      payload.date
+      payload.date,
+      {
+        docNumber: payload.docNumber,
+        docType: payload.docType,
+        storageFormat: payload.storageFormat,
+        hasFile: payload.hasFile,
+      }
     )
 
     const res = await this.fetchWithAuth(
@@ -2074,6 +2148,10 @@ class GoogleClientSide {
         title: meta.title,
         note: meta.note,
         date: meta.date || created.slice(0, 10),
+        docNumber: meta.docNumber,
+        docType: meta.docType,
+        storageFormat: meta.storageFormat || 'digitale',
+        hasFile: meta.hasFile !== false,
         mimeType: f.mimeType,
         size: Number(f.size || 0),
         webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,

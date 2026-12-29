@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import {
   Paperclip,
-  Upload,
+  Plus,
   Search,
   FileText,
   Image as ImageIcon,
@@ -17,11 +17,18 @@ import {
   Check,
   SlidersHorizontal,
   ChevronUp,
+  Archive,
+  Monitor,
+  Hash,
 } from 'lucide-react'
-import type { UploadedAttachment } from '../types/attachment.ts'
+import type { DocumentStorageFormat, UploadedAttachment } from '../types/attachment.ts'
+import { formatDocId } from '../types/attachment.ts'
 import { isRealAttachment } from '../services/api.ts'
 import { categoryService, type AppCategoryItem } from '../services/categoryService.ts'
+import { documentTypeService } from '../services/documentTypeService.ts'
 import { CategoryPicker } from './CategoryPicker.tsx'
+import { DocumentTypePicker } from './DocumentTypePicker.tsx'
+import { NewDocumentModal, type NewDocumentSubmitPayload } from './NewDocumentModal.tsx'
 import { formatFileSize, getFileTypeCategory } from '../utils/file.ts'
 import { formatDateSafe } from '../utils/date.ts'
 
@@ -30,13 +37,39 @@ interface AttachmentsViewProps {
   onUploadFile: (
     file: File,
     categories?: string[],
-    meta?: { title?: string; note?: string; date?: string }
+    meta?: {
+      title?: string
+      note?: string
+      date?: string
+      docNumber?: number
+      docType?: string
+      storageFormat?: DocumentStorageFormat
+    }
+  ) => Promise<UploadedAttachment>
+  onCreateDocumentRecord: (
+    meta: {
+      title: string
+      note?: string
+      date?: string
+      docNumber?: number
+      docType?: string
+      storageFormat?: DocumentStorageFormat
+    },
+    categories?: string[]
   ) => Promise<UploadedAttachment>
   onDeleteAttachment: (id: string) => void
   onUpdateAttachmentCategories: (id: string, categories: string[]) => Promise<void>
   onUpdateAttachmentDetails: (
     id: string,
-    updates: { title?: string; note?: string; date?: string; categories?: string[] }
+    updates: {
+      title?: string
+      note?: string
+      date?: string
+      docNumber?: number
+      docType?: string
+      storageFormat?: DocumentStorageFormat
+      categories?: string[]
+    }
   ) => Promise<void>
   onPreviewAttachment: (att: any) => void
   isGoogleDriveConfigured: boolean
@@ -58,28 +91,29 @@ function normalizeAttCategories(att: UploadedAttachment): string[] {
 export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
   attachments,
   onUploadFile,
+  onCreateDocumentRecord,
   onDeleteAttachment,
   onUpdateAttachmentDetails,
   onPreviewAttachment,
   isGoogleDriveConfigured,
 }) => {
   const [filterType, setFilterType] = useState<string>('all')
+  const [filterFormat, setFilterFormat] = useState<'all' | DocumentStorageFormat>('all')
+  const [filterDocType, setFilterDocType] = useState<string>('all')
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
   const [categories, setCategories] = useState<AppCategoryItem[]>(categoryService.getCategories())
+  const [docTypes, setDocTypes] = useState<string[]>(() => documentTypeService.getTypes())
   const [searchQuery, setSearchQuery] = useState('')
-  const [isUploading, setIsUploading] = useState(false)
-  const [dragActive, setDragActive] = useState(false)
+  const [isNewModalOpen, setIsNewModalOpen] = useState(false)
 
-  // Campi opzionali Titolo, Nota e Data per il nuovo file in caricamento
-  const [uploadTitle, setUploadTitle] = useState('')
-  const [uploadNote, setUploadNote] = useState('')
-  const [uploadDate, setUploadDate] = useState(() => new Date().toISOString().slice(0, 10))
-
-  // Stato modale modifica Titolo, Nota, Data & Categorie di un allegato esistente
+  // Stato modale modifica dettagli di un documento esistente
   const [editingAttId, setEditingAttId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [editNote, setEditNote] = useState('')
   const [editDate, setEditDate] = useState('')
+  const [editDocNumber, setEditDocNumber] = useState<string>('')
+  const [editDocType, setEditDocType] = useState('')
+  const [editStorageFormat, setEditStorageFormat] = useState<DocumentStorageFormat>('digitale')
   const [editCats, setEditCats] = useState<string[]>([])
   const [isSavingDetails, setIsSavingDetails] = useState(false)
 
@@ -87,11 +121,18 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
     return categoryService.subscribe(setCategories)
   }, [])
 
+  useEffect(() => {
+    return documentTypeService.subscribe(setDocTypes)
+  }, [])
+
   function openEditModal(att: UploadedAttachment) {
     setEditingAttId(att.id)
     setEditTitle(att.title || '')
     setEditNote(att.note || '')
     setEditDate(att.date || att.createdTime?.slice(0, 10) || new Date().toISOString().slice(0, 10))
+    setEditDocNumber(att.docNumber ? String(att.docNumber) : '')
+    setEditDocType(att.docType || '')
+    setEditStorageFormat(att.storageFormat || 'digitale')
     setEditCats(normalizeAttCategories(att))
   }
 
@@ -100,10 +141,17 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
     if (!editingAttId) return
     setIsSavingDetails(true)
     try {
+      const parsedNum = editDocNumber.trim() ? Number(editDocNumber) : undefined
       await onUpdateAttachmentDetails(editingAttId, {
         title: editTitle,
         note: editNote,
         date: editDate,
+        docNumber:
+          parsedNum && Number.isFinite(parsedNum) && parsedNum > 0
+            ? Math.floor(parsedNum)
+            : undefined,
+        docType: editDocType,
+        storageFormat: editStorageFormat,
         categories: editCats,
       })
       setEditingAttId(null)
@@ -112,31 +160,38 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
     }
   }
 
-  async function handleFiles(files: FileList | null) {
-    if (!files || files.length === 0) return
-    setIsUploading(true)
-    const defaultCats =
-      selectedCategory !== 'all' && selectedCategory !== 'none' ? [selectedCategory] : []
-    const fileArray = Array.from(files)
-    const cleanTitle = uploadTitle.trim()
-    const cleanNote = uploadNote.trim()
-    const cleanDate = uploadDate || new Date().toISOString().slice(0, 10)
+  async function handleNewDocumentSubmit(payload: NewDocumentSubmitPayload) {
+    const cleanCats = payload.categories.filter((c) => c && c.trim().length > 0)
 
-    try {
-      for (let i = 0; i < fileArray.length; i++) {
-        const file = fileArray[i]
-        const itemTitle =
-          cleanTitle && fileArray.length > 1 ? `${cleanTitle} (${i + 1})` : cleanTitle || undefined
-        await onUploadFile(file, defaultCats, {
-          title: itemTitle,
-          note: cleanNote || undefined,
-          date: cleanDate,
-        })
-      }
-      setUploadTitle('')
-      setUploadNote('')
-    } finally {
-      setIsUploading(false)
+    if (payload.files.length === 0) {
+      await onCreateDocumentRecord(
+        {
+          title: payload.title,
+          note: payload.note || undefined,
+          date: payload.date,
+          docNumber: payload.docNumber,
+          docType: payload.docType || undefined,
+          storageFormat: payload.storageFormat,
+        },
+        cleanCats
+      )
+      return
+    }
+
+    for (let i = 0; i < payload.files.length; i++) {
+      const file = payload.files[i]
+      const itemTitle =
+        payload.title && payload.files.length > 1
+          ? `${payload.title} (${i + 1})`
+          : payload.title || undefined
+      await onUploadFile(file, cleanCats, {
+        title: itemTitle,
+        note: payload.note || undefined,
+        date: payload.date,
+        docNumber: payload.docNumber + i,
+        docType: payload.docType || undefined,
+        storageFormat: payload.storageFormat,
+      })
     }
   }
 
@@ -145,6 +200,17 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
   const filteredAttachments = realAttachments.filter((att) => {
     const cat = getFileTypeCategory(att.mimeType, att.name)
     if (filterType !== 'all' && cat !== filterType) return false
+
+    const effectiveFormat: DocumentStorageFormat = att.storageFormat || 'digitale'
+    if (filterFormat !== 'all' && effectiveFormat !== filterFormat) return false
+
+    if (filterDocType !== 'all') {
+      if (filterDocType === 'none') {
+        if (att.docType && att.docType.trim()) return false
+      } else if ((att.docType || '').toLowerCase() !== filterDocType.toLowerCase()) {
+        return false
+      }
+    }
 
     if (selectedCategory !== 'all') {
       const attCats = normalizeAttCategories(att)
@@ -156,11 +222,26 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
     }
 
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase()
+      const q = searchQuery.toLowerCase().trim()
       const matchesName = att.name.toLowerCase().includes(q)
       const matchesTitle = (att.title || '').toLowerCase().includes(q)
       const matchesNote = (att.note || '').toLowerCase().includes(q)
-      if (!matchesName && !matchesTitle && !matchesNote) return false
+      const matchesDocType = (att.docType || '').toLowerCase().includes(q)
+      const matchesFormat = effectiveFormat.includes(q)
+      const formattedId = formatDocId(att.docNumber).toLowerCase()
+      const matchesId =
+        Boolean(formattedId) &&
+        (formattedId.includes(q) || String(att.docNumber || '').includes(q))
+      if (
+        !matchesName &&
+        !matchesTitle &&
+        !matchesNote &&
+        !matchesDocType &&
+        !matchesFormat &&
+        !matchesId
+      ) {
+        return false
+      }
     }
     return true
   })
@@ -182,17 +263,14 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <label className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold transition cursor-pointer shadow-2xs">
-            <Upload className="w-3.5 h-3.5" />
-            <span>Carica</span>
-            <input
-              type="file"
-              multiple
-              onChange={(e) => handleFiles(e.target.files)}
-              className="sr-only"
-              disabled={isUploading}
-            />
-          </label>
+          <button
+            type="button"
+            onClick={() => setIsNewModalOpen(true)}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold transition cursor-pointer shadow-2xs"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Nuovo</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowHeaderPanel((v) => !v)}
@@ -201,7 +279,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                 ? 'bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border-violet-300 dark:border-violet-700'
                 : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
             }`}
-            title={showHeaderPanel ? 'Nascondi barra strumenti' : 'Mostra dettagli upload e filtri'}
+            title={showHeaderPanel ? 'Nascondi barra strumenti' : 'Mostra filtri e ricerca'}
           >
             {showHeaderPanel ? (
               <ChevronUp className="w-3.5 h-3.5" />
@@ -213,11 +291,11 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         </div>
       </div>
 
-      {/* Pannello Espandibile: Dettagli Upload & Filtri */}
+      {/* Pannello Espandibile: Riepilogo & Filtri */}
       {showHeaderPanel && (
         <div className="shrink-0 max-h-[55dvh] overflow-y-auto space-y-2.5 pr-0.5">
-      {/* Header Banner Vivace con inserimento opzionale Titolo & Nota */}
-      <div className="relative overflow-hidden bg-violet-600 dark:bg-zinc-950 rounded-xl p-3.5 sm:p-4 sm:px-5 text-white shadow-xs border border-violet-700 dark:border-violet-500 space-y-3">
+      {/* Header Banner */}
+      <div className="relative overflow-hidden bg-violet-600 dark:bg-zinc-950 rounded-xl p-3.5 sm:p-4 sm:px-5 text-white shadow-xs border border-violet-700 dark:border-violet-500 space-y-2">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center space-x-1.5 text-white">
@@ -235,143 +313,91 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
             </p>
           </div>
 
-          <label className="flex items-center justify-center space-x-2 px-5 py-3 bg-[#e5d8fc] hover:bg-[#d8c5fa] dark:bg-purple-700 dark:hover:bg-purple-600 text-purple-950 dark:text-white border border-purple-300 dark:border-purple-600 rounded-2xl font-extrabold text-sm sm:text-base shadow-xs transition shrink-0 cursor-pointer">
-            <Upload className="w-5 h-5 text-purple-800 dark:text-white" />
-            <span>Carica Nuovo File</span>
-            <input
-              type="file"
-              multiple
-              onChange={(e) => handleFiles(e.target.files)}
-              className="sr-only"
-              disabled={isUploading}
-            />
-          </label>
-        </div>
-
-        {/* Campi Titolo, Data e Nota da associare al caricamento (facoltativi) */}
-        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-12 gap-3 bg-white/75 dark:bg-slate-900/55 p-3.5 sm:p-4 rounded-2xl border border-purple-200/70 dark:border-slate-700">
-          <div className="sm:col-span-5">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
-              Titolo allegato (facoltativo)
-            </label>
-            <input
-              type="text"
-              value={uploadTitle}
-              onChange={(e) => setUploadTitle(e.target.value)}
-              placeholder="es. Fattura luce, Contratto locazione..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-400"
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
-              Data documento
-            </label>
-            <input
-              type="date"
-              value={uploadDate}
-              onChange={(e) => setUploadDate(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
-            />
-          </div>
-          <div className="sm:col-span-4">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
-              Nota descrittiva (facoltativa)
-            </label>
-            <input
-              type="text"
-              value={uploadNote}
-              onChange={(e) => setUploadNote(e.target.value)}
-              placeholder="es. Pagata il 02/12, appunti..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-400"
-            />
-          </div>
-        </div>
-
-        {/* Drag & Drop Upload Strip (nascosta su dispositivi touch/cellulari senza drag-and-drop, visibile solo su PC/ChromeOS o durante upload) */}
-        <div
-          onDragOver={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            setDragActive(true)
-          }}
-          onDragEnter={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            setDragActive(true)
-          }}
-          onDragLeave={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            setDragActive(false)
-          }}
-          onDrop={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            setDragActive(false)
-            if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-              handleFiles(e.dataTransfer.files)
-            }
-          }}
-          className={`relative z-10 border-2 border-dashed rounded-2xl p-4 sm:p-5 text-center transition ${
-            isUploading ? 'block' : 'hidden [@media(hover:hover)_and_(pointer:fine)]:block'
-          } ${
-            dragActive
-              ? 'border-purple-500 bg-white dark:bg-slate-800'
-              : 'border-purple-300/90 dark:border-slate-600 bg-white/80 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-900/80'
-          }`}
-        >
-          {isUploading ? (
-            <div className="flex items-center justify-center space-x-2.5 py-2">
-              <Loader2 className="w-5 h-5 animate-spin text-purple-600" />
-              <span className="text-sm font-bold text-slate-800 dark:text-white">
-                Caricamento file in corso...
-              </span>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-1">
-              <p className="text-sm sm:text-base font-bold text-slate-800 dark:text-white">
-                Trascina qui qualsiasi file (immagini, PDF, contratti, ricevute, note vocali)
-              </p>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1 font-medium">
-                Puoi inserire o modificare Titolo e Nota sia prima del caricamento sia in seguito su ogni scheda
-              </p>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => setIsNewModalOpen(true)}
+            className="flex items-center justify-center space-x-2 px-5 py-2.5 bg-[#e5d8fc] hover:bg-[#d8c5fa] dark:bg-purple-700 dark:hover:bg-purple-600 text-purple-950 dark:text-white border border-purple-300 dark:border-purple-600 rounded-2xl font-extrabold text-sm shadow-xs transition shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4 text-purple-800 dark:text-white" />
+            <span>Nuovo Documento</span>
+          </button>
         </div>
       </div>
 
       {/* Filter and Search */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-3.5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        {/* File type filters */}
-        <div className="flex items-center space-x-1 bg-slate-100/80 dark:bg-slate-800 p-1.5 rounded-2xl overflow-x-auto">
-          {[
-            { id: 'all', label: 'Tutti i file' },
-            { id: 'image', label: 'Immagini' },
-            { id: 'pdf', label: 'PDF' },
-            { id: 'doc', label: 'Documenti' },
-            { id: 'audio', label: 'Note Vocali' },
-            { id: 'archive', label: 'Archivi' },
-          ].map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setFilterType(cat.id)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer ${
-                filterType === cat.id
-                  ? 'bg-[#efe6fd] dark:bg-purple-900/70 text-purple-950 dark:text-purple-200 border border-purple-200 dark:border-purple-700 shadow-2xs font-extrabold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
+      <div className="flex flex-col gap-3 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-3.5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
+          {/* File type filters */}
+          <div className="flex items-center space-x-1 bg-slate-100/80 dark:bg-slate-800 p-1.5 rounded-2xl overflow-x-auto">
+            {[
+              { id: 'all', label: 'Tutti' },
+              { id: 'image', label: 'Immagini' },
+              { id: 'pdf', label: 'PDF' },
+              { id: 'doc', label: 'Documenti' },
+              { id: 'audio', label: 'Note Vocali' },
+              { id: 'archive', label: 'Archivi' },
+            ].map((cat) => (
+              <button
+                key={cat.id}
+                onClick={() => setFilterType(cat.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer ${
+                  filterType === cat.id
+                    ? 'bg-[#efe6fd] dark:bg-purple-900/70 text-purple-950 dark:text-purple-200 border border-purple-200 dark:border-purple-700 shadow-2xs font-extrabold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Formato Cartaceo / Digitale */}
+          <div className="flex items-center space-x-1 bg-slate-100/80 dark:bg-slate-800 p-1.5 rounded-2xl shrink-0">
+            {(
+              [
+                { id: 'all', label: 'Tutti i formati' },
+                { id: 'digitale', label: 'Digitale' },
+                { id: 'cartaceo', label: 'Cartaceo' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setFilterFormat(opt.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                  filterFormat === opt.id
+                    ? opt.id === 'cartaceo'
+                      ? 'bg-amber-500 text-slate-950 shadow-2xs font-extrabold'
+                      : 'bg-violet-600 text-white shadow-2xs font-extrabold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Category Select & Search */}
+        {/* Tipologia, Category Select & Search */}
         <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            value={filterDocType}
+            onChange={(e) => setFilterDocType(e.target.value)}
+            className="flex-1 sm:flex-none min-w-[150px] px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-purple-400 cursor-pointer"
+          >
+            <option value="all">Tutte le tipologie</option>
+            <option value="none">Senza tipologia</option>
+            {docTypes.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+
           <select
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
-            className="flex-1 sm:flex-none min-w-0 px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-purple-400 cursor-pointer"
+            className="flex-1 sm:flex-none min-w-[150px] px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-purple-400 cursor-pointer"
           >
             <option value="all">Tutte le categorie</option>
             <option value="none">Senza categoria</option>
@@ -382,13 +408,13 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
             ))}
           </select>
 
-          <div className="relative flex-1 sm:w-64 min-w-[160px]">
+          <div className="relative flex-1 sm:min-w-[200px] min-w-[160px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cerca titolo, nota o file..."
+              placeholder="Cerca ID (#001), titolo, tipologia..."
               className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-400 font-medium"
             />
           </div>
@@ -416,42 +442,80 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
             const attCategories = normalizeAttCategories(att)
             const hasCustomTitle = Boolean(att.title && att.title.trim())
             const hasNote = Boolean(att.note && att.note.trim())
+            const isPaper = att.storageFormat === 'cartaceo'
+            const hasActualFile = att.hasFile !== false
+            const formattedId = formatDocId(att.docNumber)
 
             return (
               <div
                 key={att.id}
-                onClick={() => onPreviewAttachment(att)}
+                onClick={() => (hasActualFile ? onPreviewAttachment(att) : openEditModal(att))}
                 className="group relative p-5 rounded-3xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/85 dark:border-slate-800 hover:border-purple-300 shadow-xs hover:shadow-lg transition cursor-pointer flex flex-col justify-between space-y-3"
               >
                 <div className="space-y-3">
                   <div className="flex items-start space-x-3.5">
                     <div
                       className={`p-3 rounded-2xl shrink-0 ${
-                        cat === 'image'
-                          ? 'bg-[#e6edfe] text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
-                          : cat === 'pdf'
-                            ? 'bg-[#fde8ee] text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                            : cat === 'audio'
-                              ? 'bg-[#e4f7ee] text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : 'bg-[#f1e9fe] text-purple-800 dark:bg-purple-950/60 dark:text-purple-300'
+                        !hasActualFile
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                          : cat === 'image'
+                            ? 'bg-[#e6edfe] text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                            : cat === 'pdf'
+                              ? 'bg-[#fde8ee] text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                              : cat === 'audio'
+                                ? 'bg-[#e4f7ee] text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : 'bg-[#f1e9fe] text-purple-800 dark:bg-purple-950/60 dark:text-purple-300'
                       }`}
                     >
-                      {cat === 'image' && <ImageIcon className="w-6 h-6" />}
-                      {cat === 'pdf' && <FileText className="w-6 h-6" />}
-                      {cat === 'audio' && <Music className="w-6 h-6" />}
-                      {cat !== 'image' && cat !== 'pdf' && cat !== 'audio' && (
-                        <File className="w-6 h-6" />
+                      {!hasActualFile ? (
+                        <Archive className="w-6 h-6" />
+                      ) : (
+                        <>
+                          {cat === 'image' && <ImageIcon className="w-6 h-6" />}
+                          {cat === 'pdf' && <FileText className="w-6 h-6" />}
+                          {cat === 'audio' && <Music className="w-6 h-6" />}
+                          {cat !== 'image' && cat !== 'pdf' && cat !== 'audio' && (
+                            <File className="w-6 h-6" />
+                          )}
+                        </>
                       )}
                     </div>
 
                     <div className="min-w-0 flex-1">
+                      <div className="flex items-center flex-wrap gap-1.5 mb-1">
+                        {formattedId && (
+                          <span className="inline-flex items-center text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-violet-100 text-violet-900 border border-violet-300 dark:bg-violet-950/70 dark:text-violet-200 dark:border-violet-700 font-mono">
+                            {formattedId}
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md border ${
+                            isPaper
+                              ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700'
+                              : 'bg-sky-50 text-sky-900 border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800'
+                          }`}
+                        >
+                          {isPaper ? (
+                            <>
+                              <Archive className="w-3 h-3" />
+                              <span>Cartaceo</span>
+                            </>
+                          ) : (
+                            <>
+                              <Monitor className="w-3 h-3" />
+                              <span>Digitale</span>
+                            </>
+                          )}
+                        </span>
+                      </div>
+
                       <h4
                         className="text-base font-extrabold text-slate-900 dark:text-white break-words line-clamp-2 group-hover:text-purple-800 dark:group-hover:text-purple-300 transition"
                         title={att.title || att.name}
                       >
                         {hasCustomTitle ? att.title : att.name}
                       </h4>
-                      {hasCustomTitle && (
+                      {hasCustomTitle && hasActualFile && (
                         <p
                           className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5"
                           title={att.name}
@@ -460,10 +524,17 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                         </p>
                       )}
                       <p className="text-xs text-slate-500 mt-0.5 font-medium">
-                        {formatFileSize(att.size)} • 📅 {formatDateSafe(att.date || att.createdTime)}
+                        {hasActualFile ? `${formatFileSize(att.size)} • ` : 'Solo scheda • '}
+                        📅 {formatDateSafe(att.date || att.createdTime)}
                       </p>
 
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {att.docType && (
+                          <span className="inline-block text-xs font-bold px-2 py-0.5 rounded-lg border bg-purple-50 text-purple-900 border-purple-200 dark:bg-purple-950/50 dark:text-purple-200 dark:border-purple-800">
+                            {att.docType}
+                          </span>
+                        )}
+
                         <span
                           className={`inline-block text-xs font-bold px-2 py-0.5 rounded-lg border ${
                             att.isLocal
@@ -502,7 +573,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                 {/* Card Actions */}
                 <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/80 text-xs sm:text-sm gap-2">
                   <span className="font-bold text-purple-700 dark:text-purple-300 group-hover:underline truncate">
-                    Apri anteprima
+                    {hasActualFile ? 'Apri anteprima' : 'Modifica scheda'}
                   </span>
 
                   <div
@@ -513,13 +584,13 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                       type="button"
                       onClick={() => openEditModal(att)}
                       className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-[#f3edfe] hover:bg-[#e7dcfa] dark:bg-slate-800 dark:hover:bg-slate-700 border border-purple-200 dark:border-slate-700 rounded-xl transition cursor-pointer"
-                      title="Inserisci o modifica Titolo, Nota e Categorie dell'allegato"
+                      title="Modifica ID, Titolo, Tipologia, Formato, Nota e Categorie"
                     >
                       <Pencil className="w-3.5 h-3.5 text-purple-700 dark:text-purple-300" />
-                      <span>Titolo &amp; Nota</span>
+                      <span>Dettagli</span>
                     </button>
 
-                    {att.webViewLink && (
+                    {att.webViewLink && hasActualFile && (
                       <a
                         href={att.webViewLink}
                         target="_blank"
@@ -533,12 +604,12 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        if (confirm(`Vuoi eliminare l'allegato "${att.title || att.name}"?`)) {
+                        if (confirm(`Vuoi eliminare il documento "${att.title || att.name}"?`)) {
                           onDeleteAttachment(att.id)
                         }
                       }}
                       className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl transition cursor-pointer"
-                      title="Elimina allegato"
+                      title="Elimina documento"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -551,7 +622,18 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
       )}
       </div>
 
-      {/* Modale Modifica Titolo, Nota & Categorie dell'Allegato */}
+      {/* Modale Nuovo Documento */}
+      <NewDocumentModal
+        isOpen={isNewModalOpen}
+        existingAttachments={realAttachments}
+        defaultCategories={
+          selectedCategory !== 'all' && selectedCategory !== 'none' ? [selectedCategory] : []
+        }
+        onClose={() => setIsNewModalOpen(false)}
+        onSubmit={handleNewDocumentSubmit}
+      />
+
+      {/* Modale Modifica Dettagli Documento */}
       {editingAttachment && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/45 backdrop-blur-sm animate-in fade-in duration-150 safe-top safe-bottom"
@@ -565,10 +647,12 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 bg-gradient-to-r from-[#f3edfe] via-[#fcfbf9] to-[#e7f3fe] dark:from-slate-800 dark:to-slate-900 shrink-0">
               <div className="min-w-0 pr-2">
                 <h3 className="text-lg font-extrabold text-slate-900 dark:text-white truncate">
-                  Titolo, Nota &amp; Categorie Allegato
+                  Dettagli Documento
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 truncate">
-                  File: {editingAttachment.name}
+                  {editingAttachment.hasFile === false
+                    ? 'Scheda senza file allegato'
+                    : `File: ${editingAttachment.name}`}
                 </p>
               </div>
               <button
@@ -581,6 +665,57 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
             </div>
 
             <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    ID Sequenziale
+                  </label>
+                  <div className="relative flex items-center">
+                    <Hash className="w-4 h-4 text-violet-600 dark:text-violet-400 absolute left-3 pointer-events-none" />
+                    <input
+                      type="number"
+                      min={1}
+                      value={editDocNumber}
+                      onChange={(e) => setEditDocNumber(e.target.value)}
+                      placeholder="Auto"
+                      className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-violet-50/70 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 text-sm font-extrabold text-violet-900 dark:text-violet-200 outline-none focus:ring-2 focus:ring-violet-400"
+                    />
+                  </div>
+                </div>
+
+                <div className="sm:col-span-8">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    Formato
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
+                    <button
+                      type="button"
+                      onClick={() => setEditStorageFormat('digitale')}
+                      className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                        editStorageFormat === 'digitale'
+                          ? 'bg-violet-600 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/60'
+                      }`}
+                    >
+                      <Monitor className="w-3.5 h-3.5" />
+                      <span>Digitale</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditStorageFormat('cartaceo')}
+                      className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                        editStorageFormat === 'cartaceo'
+                          ? 'bg-amber-500 text-slate-950 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/60'
+                      }`}
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                      <span>Cartaceo</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
@@ -592,7 +727,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
                     placeholder="es. Fattura Elettricità, Contratto..."
-                    className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-400"
+                    className="w-full px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-400"
                   />
                 </div>
                 <div>
@@ -603,20 +738,22 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                     type="date"
                     value={editDate}
                     onChange={(e) => setEditDate(e.target.value)}
-                    className="w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
                   />
                 </div>
               </div>
 
+              <DocumentTypePicker value={editDocType} onChange={setEditDocType} />
+
               <div>
                 <label className="block text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                  Nota / Appunti sull&apos;allegato
+                  Nota / Appunti / Dove si trova
                 </label>
                 <textarea
-                  rows={4}
+                  rows={3}
                   value={editNote}
                   onChange={(e) => setEditNote(e.target.value)}
-                  placeholder="Inserisci una nota, una scadenza o dettagli utili su questo documento..."
+                  placeholder="Inserisci una nota, una scadenza o la posizione della cartella cartacea..."
                   className="w-full p-4 rounded-2xl bg-[#fffbeb] dark:bg-slate-800 border border-amber-200 dark:border-slate-700 text-sm sm:text-base font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-amber-400 resize-none leading-relaxed"
                 />
               </div>

@@ -843,7 +843,14 @@ export function App() {
   async function handleUploadFile(
     file: File,
     categories: string[] = [],
-    meta?: { title?: string; note?: string; date?: string }
+    meta?: {
+      title?: string
+      note?: string
+      date?: string
+      docNumber?: number
+      docType?: string
+      storageFormat?: 'cartaceo' | 'digitale'
+    }
   ) {
     const uploaded = await api.uploadFile(file, categories, meta)
     setAttachments((prev) => [uploaded, ...prev])
@@ -851,10 +858,11 @@ export function App() {
     // Collega automaticamente l'inserimento come TASK eseguito "Documento caricato" all'agenda del giorno (Diario)
     const docDate = uploaded.date || new Date().toISOString().slice(0, 10)
     const docLabel = uploaded.title || uploaded.name
+    const docIdTag = uploaded.docNumber ? `#${String(uploaded.docNumber).padStart(3, '0')} ` : ''
     const nowIso = new Date().toISOString()
     const docTask: AppTaskItem = {
       id: `task_doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      title: `Documento caricato: ${docLabel}`,
+      title: `Documento caricato: ${docIdTag}${docLabel}`,
       description: uploaded.note || `File: ${uploaded.name}`,
       completed: true,
       dueDate: docDate,
@@ -892,13 +900,39 @@ export function App() {
     return uploaded
   }
 
+  async function handleCreateDocumentRecord(
+    meta: {
+      title: string
+      note?: string
+      date?: string
+      docNumber?: number
+      docType?: string
+      storageFormat?: 'cartaceo' | 'digitale'
+    },
+    categories: string[] = []
+  ) {
+    const created = await api.createDocumentRecord(meta, categories)
+    setAttachments((prev) => [created, ...prev])
+    return created
+  }
+
   async function handleUpdateAttachmentDetails(
     id: string,
-    updates: { title?: string; note?: string; date?: string; categories?: string[] }
+    updates: {
+      title?: string
+      note?: string
+      date?: string
+      docNumber?: number
+      docType?: string
+      storageFormat?: 'cartaceo' | 'digitale'
+      categories?: string[]
+    }
   ) {
     const cleanTitle = updates.title !== undefined ? updates.title.trim() || undefined : undefined
     const cleanNote = updates.note !== undefined ? updates.note.trim() || undefined : undefined
     const cleanDate = updates.date !== undefined ? updates.date.trim() || undefined : undefined
+    const cleanDocType =
+      updates.docType !== undefined ? updates.docType.trim() || undefined : undefined
     const cleanCats =
       updates.categories !== undefined
         ? updates.categories.filter((c) => c && c.trim().length > 0)
@@ -913,6 +947,10 @@ export function App() {
           title: updates.title !== undefined ? cleanTitle : a.title,
           note: updates.note !== undefined ? cleanNote : a.note,
           date: updates.date !== undefined ? cleanDate : a.date,
+          docNumber: updates.docNumber !== undefined ? updates.docNumber : a.docNumber,
+          docType: updates.docType !== undefined ? cleanDocType : a.docType,
+          storageFormat:
+            updates.storageFormat !== undefined ? updates.storageFormat : a.storageFormat,
           categories: finalCats,
           category: finalCats.length > 0 ? finalCats.join(',') : undefined,
         }
@@ -926,6 +964,10 @@ export function App() {
             title: updates.title !== undefined ? cleanTitle : prev.title,
             note: updates.note !== undefined ? cleanNote : prev.note,
             date: updates.date !== undefined ? cleanDate : prev.date,
+            docNumber: updates.docNumber !== undefined ? updates.docNumber : prev.docNumber,
+            docType: updates.docType !== undefined ? cleanDocType : prev.docType,
+            storageFormat:
+              updates.storageFormat !== undefined ? updates.storageFormat : prev.storageFormat,
             ...(cleanCats !== undefined ? { categories: cleanCats } : {}),
           }
         : prev
@@ -1239,6 +1281,7 @@ export function App() {
                 <AttachmentsView
                   attachments={attachments}
                   onUploadFile={handleUploadFile}
+                  onCreateDocumentRecord={handleCreateDocumentRecord}
                   onDeleteAttachment={handleDeleteAttachment}
                   onUpdateAttachmentCategories={handleUpdateAttachmentCategories}
                   onUpdateAttachmentDetails={handleUpdateAttachmentDetails}
