@@ -1640,6 +1640,7 @@ class GoogleClientSide {
       storageFormat?: 'cartaceo' | 'digitale'
       hasFile?: boolean
       previewId?: string
+      expiryDate?: string
     }
   ): { description: string; appProperties: Record<string, string> } {
     const cleanCats = categories.filter((c) => c && c.trim().length > 0)
@@ -1677,6 +1678,9 @@ class GoogleClientSide {
       if (docMeta.previewId !== undefined) {
         appProperties.ricordami_preview_id = docMeta.previewId.trim()
       }
+      if (docMeta.expiryDate !== undefined) {
+        appProperties.ricordami_expiry = docMeta.expiryDate.trim()
+      }
     }
 
     return { description, appProperties }
@@ -1694,8 +1698,10 @@ class GoogleClientSide {
     storageFormat?: 'cartaceo' | 'digitale'
     hasFile?: boolean
     previewId?: string
+    expiryDate?: string
   } {
     const date = appProperties?.ricordami_date?.trim() || undefined
+    const expiryDate = appProperties?.ricordami_expiry?.trim() || undefined
     const rawNum = appProperties?.ricordami_doc_num
     const parsedNum = rawNum !== undefined && rawNum !== '' ? Number(rawNum) : NaN
     const docNumber = Number.isFinite(parsedNum) && parsedNum > 0 ? Math.floor(parsedNum) : undefined
@@ -1705,7 +1711,7 @@ class GoogleClientSide {
       rawFormat === 'cartaceo' || rawFormat === 'digitale' ? rawFormat : undefined
     const hasFile = appProperties?.ricordami_no_file === '1' ? false : true
     const previewId = appProperties?.ricordami_preview_id?.trim() || undefined
-    const extraMeta = { date, docNumber, docType, storageFormat, hasFile, previewId }
+    const extraMeta = { date, docNumber, docType, storageFormat, hasFile, previewId, expiryDate }
 
     const rawDesc = description || ''
     if (!rawDesc.trim()) return extraMeta
@@ -1958,6 +1964,7 @@ class GoogleClientSide {
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
       hasFile?: boolean
+      expiryDate?: string
     }
   ): Promise<UploadedAttachment> {
     const isVoice = this.isVoiceNoteFile(file.type, file.name)
@@ -1981,6 +1988,7 @@ class GoogleClientSide {
         docType: meta?.docType,
         storageFormat: meta?.storageFormat || 'digitale',
         hasFile: effectiveHasFile,
+        expiryDate: meta?.expiryDate,
       }
     )
 
@@ -2042,6 +2050,7 @@ class GoogleClientSide {
       storageFormat: parsedMeta.storageFormat ?? meta?.storageFormat ?? 'digitale',
       hasFile: parsedMeta.hasFile !== undefined ? parsedMeta.hasFile : effectiveHasFile,
       previewId: parsedMeta.previewId,
+      expiryDate: parsedMeta.expiryDate ?? (meta?.expiryDate?.trim() || undefined),
       mimeType: uploaded.mimeType || file.type,
       size: Number(uploaded.size || file.size),
       webViewLink: uploaded.webViewLink || `https://drive.google.com/file/d/${uploaded.id}/view`,
@@ -2064,6 +2073,7 @@ class GoogleClientSide {
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
       hasFile?: boolean
+      expiryDate?: string
     }
   ): Promise<void> {
     const cleanCats = (payload.categories || []).filter((c) => c && c.trim().length > 0)
@@ -2077,6 +2087,7 @@ class GoogleClientSide {
         docType: payload.docType,
         storageFormat: payload.storageFormat,
         hasFile: payload.hasFile,
+        expiryDate: payload.expiryDate,
       }
     )
 
@@ -2131,6 +2142,7 @@ class GoogleClientSide {
       n === 'tasks.json' ||
       n === '_tasks_index.json' ||
       n === '_categories.json' ||
+      n === '_doc_types.json' ||
       n === '_notes.json' ||
       n === '_diary.json' ||
       n.includes('client secret') ||
@@ -2248,6 +2260,7 @@ class GoogleClientSide {
         storageFormat: meta.storageFormat || 'digitale',
         hasFile: meta.hasFile !== false,
         previewId: meta.previewId,
+        expiryDate: meta.expiryDate,
         mimeType: f.mimeType,
         size: Number(f.size || 0),
         webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
@@ -2792,6 +2805,55 @@ class GoogleClientSide {
     } catch (e) {
       console.warn('[Google Drive Categories] Errore lettura _categories.json:', e)
       throw e
+    }
+  }
+
+  public async getDriveDocumentTypes(): Promise<{
+    version: number
+    updatedAt: number
+    types: string[]
+    deletedIds?: string[]
+  } | null> {
+    try {
+      const folderId = await this.resolveDriveFolderId()
+      if (!folderId) return null
+      const q = `'${folderId}' in parents and name = '_doc_types.json' and trashed = false`
+      const res = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime%20desc&fields=files(id,name)&pageSize=5`,
+        { cache: 'no-store' }
+      )
+      if (!res.ok) return null
+      const files: any[] = (await res.json()).files || []
+      const target = files[0]
+      if (!target?.id) return null
+      const contentRes = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(target.id)}?alt=media`,
+        { cache: 'no-store' }
+      )
+      if (!contentRes.ok) return null
+      return await contentRes.json()
+    } catch (e) {
+      console.warn('[Google Drive] Errore lettura _doc_types.json:', e)
+      return null
+    }
+  }
+
+  public async saveDriveDocumentTypes(payload: {
+    version: number
+    updatedAt: number
+    types: string[]
+    deletedIds?: string[]
+  }): Promise<void> {
+    try {
+      const folderId = await this.resolveDriveFolderId()
+      await this.uploadOrUpdateJsonFile(
+        folderId,
+        '_doc_types.json',
+        payload,
+        'Tipologie documento RicordaMi'
+      )
+    } catch (e) {
+      console.warn('[Google Drive] Errore salvataggio _doc_types.json:', e)
     }
   }
 

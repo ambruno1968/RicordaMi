@@ -40,6 +40,7 @@ export function isRealAttachment(f: { name?: string; mimeType?: string }): boole
     n === 'tasks.json' ||
     n === '_tasks_index.json' ||
     n === '_categories.json' ||
+    n === '_doc_types.json' ||
     n === '_notes.json' ||
     n === '_diary.json' ||
     n === '_settings.json' ||
@@ -380,12 +381,14 @@ export const api = {
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
       hasFile?: boolean
+      expiryDate?: string
     }
   ): Promise<UploadedAttachment> {
     const cleanCats = categories.filter((c) => c && c.trim().length > 0)
     const cleanTitle = meta?.title?.trim() || undefined
     const cleanNote = meta?.note?.trim() || undefined
     const cleanDate = meta?.date?.trim() || new Date().toISOString().slice(0, 10)
+    const cleanExpiry = meta?.expiryDate?.trim() || undefined
     const cleanDocNumber = await reserveNextDocNumber(meta?.docNumber)
     const cleanDocType = meta?.docType?.trim() || undefined
     const cleanFormat: 'cartaceo' | 'digitale' = meta?.storageFormat || 'digitale'
@@ -406,6 +409,7 @@ export const api = {
           docType: cleanDocType,
           storageFormat: cleanFormat,
           hasFile: effectiveHasFile,
+          expiryDate: cleanExpiry,
         })
 
         // Carica l'anteprima leggera in Archivio_Anteprime e collegala al file originale
@@ -451,6 +455,7 @@ export const api = {
       docType: cleanDocType,
       storageFormat: cleanFormat,
       hasFile: effectiveHasFile,
+      expiryDate: cleanExpiry,
       mimeType: file.type || 'application/octet-stream',
       size: effectiveHasFile ? file.size : 0,
       createdTime: new Date().toISOString(),
@@ -482,6 +487,7 @@ export const api = {
       docNumber?: number
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
+      expiryDate?: string
     },
     categories: string[] = []
   ): Promise<UploadedAttachment> {
@@ -501,6 +507,7 @@ export const api = {
       meta.docType ? `Tipologia: ${meta.docType}` : '',
       `Formato: ${resolvedFormat === 'cartaceo' ? 'Cartaceo' : 'Digitale'}`,
       meta.date ? `Data: ${meta.date}` : '',
+      meta.expiryDate ? `Scadenza: ${meta.expiryDate}` : '',
       meta.note ? `\nNote:\n${meta.note}` : '',
     ]
       .filter(Boolean)
@@ -524,6 +531,7 @@ export const api = {
       docNumber?: number
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
+      expiryDate?: string
       categories?: string[]
     }
   ): Promise<UploadedAttachment | null> {
@@ -542,6 +550,8 @@ export const api = {
       updates.date !== undefined
         ? updates.date.trim() || undefined
         : existing?.date || existing?.createdTime?.slice(0, 10)
+    const nextExpiry =
+      updates.expiryDate !== undefined ? updates.expiryDate.trim() || undefined : existing?.expiryDate
     const nextDocNumber =
       updates.docNumber !== undefined
         ? updates.docNumber && updates.docNumber > 0
@@ -565,6 +575,7 @@ export const api = {
         docNumber: nextDocNumber,
         docType: nextDocType,
         storageFormat: nextFormat,
+        expiryDate: nextExpiry,
         categories: nextCats,
         category: nextCats.length > 0 ? nextCats.join(',') : undefined,
       }
@@ -582,6 +593,7 @@ export const api = {
           docType: nextDocType,
           storageFormat: nextFormat,
           hasFile: existing?.hasFile,
+          expiryDate: nextExpiry,
         })
       } catch (err) {
         console.warn('[Google Drive] Aggiornamento dettagli allegato fallito:', err)
@@ -668,6 +680,7 @@ export const api = {
             storageFormat: df.storageFormat || loc?.storageFormat || 'digitale',
             hasFile: df.hasFile !== undefined ? df.hasFile : loc?.hasFile !== false,
             previewId: df.previewId || loc?.previewId,
+            expiryDate: df.expiryDate || loc?.expiryDate,
             categories: mergedCats,
             category: mergedCats && mergedCats.length > 0 ? mergedCats.join(',') : undefined,
           }

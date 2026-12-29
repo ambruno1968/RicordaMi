@@ -18,10 +18,12 @@ import {
   Sparkles,
   MoreVertical,
   Info,
+  Home,
+  DatabaseBackup,
 } from 'lucide-react'
 import type { GoogleStatus } from '../services/api.ts'
 
-export type NavView = 'calendar' | 'tasks' | 'notes' | 'diary' | 'attachments'
+export type NavView = 'today' | 'calendar' | 'tasks' | 'notes' | 'diary' | 'attachments'
 
 interface NavbarProps {
   currentView: NavView
@@ -45,6 +47,7 @@ interface NavbarProps {
   onOpenAbout?: (initialTab?: AboutTabType) => void
   onOpenSearch?: (initialQuery?: string) => void
   onOpenGemini?: () => void
+  onExportBackup?: () => void
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -67,6 +70,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAbout,
   onOpenSearch,
   onOpenGemini,
+  onExportBackup,
 }) => {
   const [isAboutOpen, setIsAboutOpen] = useState(false)
   const [aboutInitialTab, setAboutInitialTab] = useState<AboutTabType>('wiki')
@@ -132,6 +136,19 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Center Navigation Pills (Desktop/Tablet) */}
           <nav className="hidden lg:flex items-center space-x-1 bg-slate-100/80 dark:bg-zinc-900/80 backdrop-blur-md p-1 rounded-2xl border border-slate-200/80 dark:border-zinc-800/80 shadow-inner shrink-0">
+            <button
+              onClick={() => onSelectView('today')}
+              title="Dashboard Oggi"
+              aria-label="Dashboard Oggi"
+              className={`flex items-center justify-center p-2 xl:px-2.5 rounded-xl text-xs xl:text-sm font-bold whitespace-nowrap transition-all duration-150 cursor-pointer ${
+                currentView === 'today'
+                  ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white shadow-sm font-extrabold'
+                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/90 dark:hover:bg-zinc-800'
+              }`}
+            >
+              <Home className={`w-4 h-4 shrink-0 ${currentView === 'today' ? 'text-white' : 'text-sky-600 dark:text-sky-400'}`} />
+            </button>
+
             <button
               onClick={() => onSelectView('calendar')}
               className={`flex items-center space-x-1.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs xl:text-sm font-bold whitespace-nowrap transition-all duration-150 cursor-pointer ${
@@ -381,6 +398,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                       >
                         <Download className="w-4 h-4 shrink-0" />
                         <span>Installa RicordaMi</span>
+                      </button>
+                    )}
+
+                    {/* Esporta Backup 1-click */}
+                    {onExportBackup && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsMenuOpen(false)
+                          onExportBackup()
+                        }}
+                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                      >
+                        <DatabaseBackup className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>Esporta Backup</span>
                       </button>
                     )}
 

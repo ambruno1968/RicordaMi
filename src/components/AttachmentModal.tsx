@@ -24,7 +24,7 @@ import { googleClientSide } from '../services/googleClientSide.ts'
 import { categoryService } from '../services/categoryService.ts'
 import { CategoryPicker } from './CategoryPicker.tsx'
 import { DocumentTypePicker } from './DocumentTypePicker.tsx'
-import { formatDocId, type DocumentStorageFormat } from '../types/attachment.ts'
+import { formatDocId, getExpiryStatus, type DocumentStorageFormat } from '../types/attachment.ts'
 import { formatDateSafe } from '../utils/date.ts'
 import {
   formatFileSize,
@@ -41,6 +41,7 @@ interface AttachmentModalProps {
     title?: string
     note?: string
     date?: string
+    expiryDate?: string
     createdTime?: string
     docNumber?: number
     docType?: string
@@ -61,6 +62,7 @@ interface AttachmentModalProps {
       title?: string
       note?: string
       date?: string
+      expiryDate?: string
       docNumber?: number
       docType?: string
       storageFormat?: DocumentStorageFormat
@@ -84,6 +86,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
   const [editTitle, setEditTitle] = useState(attachment?.title || '')
   const [editNote, setEditNote] = useState(attachment?.note || '')
   const [editDate, setEditDate] = useState('')
+  const [editExpiryDate, setEditExpiryDate] = useState('')
   const [editDocNumber, setEditDocNumber] = useState('')
   const [editDocType, setEditDocType] = useState('')
   const [editStorageFormat, setEditStorageFormat] = useState<DocumentStorageFormat>('digitale')
@@ -103,6 +106,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
     setEditTitle(attachment.title || '')
     setEditNote(attachment.note || '')
     setEditDate(attachment.date || attachment.createdTime?.slice(0, 10) || new Date().toISOString().slice(0, 10))
+    setEditExpiryDate(attachment.expiryDate || '')
     setEditDocNumber(attachment.docNumber ? String(attachment.docNumber) : '')
     setEditDocType(attachment.docType || '')
     setEditStorageFormat(attachment.storageFormat || 'digitale')
@@ -406,6 +410,22 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
               <span>{formatDateSafe(attachment.date || attachment.createdTime)}</span>
             </span>
           )}
+          {attachment.expiryDate && (() => {
+            const exp = getExpiryStatus(attachment.expiryDate)
+            return (
+              <span
+                className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md border ${
+                  exp?.state === 'expired'
+                    ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800'
+                    : exp?.state === 'soon'
+                      ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700'
+                      : 'bg-white text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                }`}
+              >
+                <span>Scad. {formatDateSafe(attachment.expiryDate)}</span>
+              </span>
+            )
+          })()}
           <span
             className={`inline-block font-bold px-2 py-0.5 rounded-md border ${
               attachment.isLocal
@@ -483,7 +503,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
                 </div>
               </div>
 
-              <div className="sm:col-span-4">
+              <div className="sm:col-span-2">
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 mb-1">
                   Data
                 </label>
@@ -491,7 +511,18 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
                   type="date"
                   value={editDate}
                   onChange={(e) => setEditDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
+                  className="w-full px-2 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 mb-1">
+                  Scadenza
+                </label>
+                <input
+                  type="date"
+                  value={editExpiryDate}
+                  onChange={(e) => setEditExpiryDate(e.target.value)}
+                  className="w-full px-2 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/70 text-xs font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-400"
                 />
               </div>
             </div>
@@ -550,6 +581,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
                       title?: string
                       note?: string
                       date?: string
+                      expiryDate?: string
                       docNumber?: number
                       docType?: string
                       storageFormat?: DocumentStorageFormat
@@ -558,6 +590,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
                       title: editTitle,
                       note: editNote,
                       date: editDate,
+                      expiryDate: editExpiryDate,
                       docType: editDocType,
                       storageFormat: editStorageFormat,
                       categories: editCategories,

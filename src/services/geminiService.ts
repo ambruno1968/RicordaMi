@@ -240,4 +240,97 @@ Regole:
 
     throw new Error(lastErr)
   },
+
+  /**
+   * Analizza un'immagine o un PDF con Gemini multimodale (OCR intelligente)
+   * ed estrae titolo, data documento, eventuale scadenza, tipologia e nota sintetica.
+   */
+  async analyzeDocument(
+    file: File,
+    availableDocTypes: string[] = []
+  ): Promise<{
+    title?: string
+    date?: string
+    expiryDate?: string
+    docType?: string
+    note?: string
+  }> {
+    const apiKey = this.getApiKey()
+    if (!apiKey) {
+      throw new Error('Configura prima la tua Gemini API Key nell\'assistente Gemini AI.')
+    }
+
+    const mime = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg')
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => {
+        const res = String(reader.result || '')
+        const idx = res.indexOf(',')
+        resolve(idx >= 0 ? res.slice(idx + 1) : res)
+      }
+      reader.onerror = () => reject(reader.error || new Error('Errore lettura file'))
+      reader.readAsDataURL(file)
+    })
+
+    const typesList = availableDocTypes.length > 0 ? availableDocTypes.join(', ') : 'Contratto, Bolletta / Utenza, Fattura / Ricevuta, Garanzia, Assicurazione, Casa / Immobile, Auto / Moto, Salute / Referto, Fiscale / Tasse, Documento d\'identità, Altro'
+    const prompt = [
+      'Sei un assistente OCR italiano per archiviazione documenti personali e di casa.',
+      'Analizza questo documento e rispondi SOLO con un oggetto JSON valido (senza markdown) con queste chiavi opzionali:',
+      '- "title": titolo breve e chiaro in italiano (max 60 caratteri, es. "Bolletta Luce Enel Dicembre 2026")',
+      '- "date": data di emissione del documento in formato YYYY-MM-DD (se visibile)',
+      '- "expiryDate": eventuale data di scadenza / pagamento / fine garanzia / rinnovo in formato YYYY-MM-DD (se visibile)',
+      `- "docType": scegli la tipologia più vicina tra [${typesList}]`,
+      '- "note": nota sintetica con importo totale, fornitore, numero polizza/contratto o punti chiave utili (max 160 caratteri)',
+    ].join('\n')
+
+    const models = await resolveAvailableModels(apiKey)
+    let lastErr = 'Nessun modello Gemini disponibile per OCR.'
+
+    for (const model of models) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType: mime, data: base64 } },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.1,
+          },
+        }),
+      })
+
+      if (res.status === 404 || res.status === 400) {
+        const errData = await res.json().catch(() => ({}))
+        lastErr = errData?.error?.message || `Modello ${model} non disponibile`
+        continue
+      }
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}))
+        throw new Error(errData?.error?.message || `Errore Gemini OCR (${res.status})`)
+      }
+
+      const data = await res.json()
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || ''
+      const parsed = JSON.parse(rawText)
+      const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())
+      return {
+        title: typeof parsed.title === 'string' ? parsed.title.trim() : undefined,
+        date: isDate(parsed.date) ? parsed.date.trim() : undefined,
+        expiryDate: isDate(parsed.expiryDate) ? parsed.expiryDate.trim() : undefined,
+        docType: typeof parsed.docType === 'string' ? parsed.docType.trim() : undefined,
+        note: typeof parsed.note === 'string' ? parsed.note.trim() : undefined,
+      }
+    }
+
+    throw new Error(lastErr)
+  },
 }

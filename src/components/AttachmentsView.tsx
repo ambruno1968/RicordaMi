@@ -19,15 +19,17 @@ import {
   Archive,
   Monitor,
   Hash,
+  TableProperties,
 } from 'lucide-react'
 import type { DocumentStorageFormat, UploadedAttachment } from '../types/attachment.ts'
-import { formatDocId } from '../types/attachment.ts'
+import { formatDocId, getExpiryStatus } from '../types/attachment.ts'
 import { isRealAttachment } from '../services/api.ts'
 import { categoryService, type AppCategoryItem } from '../services/categoryService.ts'
 import { documentTypeService } from '../services/documentTypeService.ts'
 import { CategoryPicker } from './CategoryPicker.tsx'
 import { DocumentTypePicker } from './DocumentTypePicker.tsx'
 import { NewDocumentModal, type NewDocumentSubmitPayload } from './NewDocumentModal.tsx'
+import { ProtocolRegisterModal } from './ProtocolRegisterModal.tsx'
 import { getFileTypeCategory } from '../utils/file.ts'
 import { formatDateSafe } from '../utils/date.ts'
 
@@ -40,6 +42,7 @@ interface AttachmentsViewProps {
       title?: string
       note?: string
       date?: string
+      expiryDate?: string
       docNumber?: number
       docType?: string
       storageFormat?: DocumentStorageFormat
@@ -50,6 +53,7 @@ interface AttachmentsViewProps {
       title: string
       note?: string
       date?: string
+      expiryDate?: string
       docNumber?: number
       docType?: string
       storageFormat?: DocumentStorageFormat
@@ -64,6 +68,7 @@ interface AttachmentsViewProps {
       title?: string
       note?: string
       date?: string
+      expiryDate?: string
       docNumber?: number
       docType?: string
       storageFormat?: DocumentStorageFormat
@@ -104,12 +109,14 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
   const [docTypes, setDocTypes] = useState<string[]>(() => documentTypeService.getTypes())
   const [searchQuery, setSearchQuery] = useState('')
   const [isNewModalOpen, setIsNewModalOpen] = useState(false)
+  const [isRegisterOpen, setIsRegisterOpen] = useState(false)
 
   // Stato modale modifica dettagli di un documento esistente
   const [editingAttId, setEditingAttId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [editNote, setEditNote] = useState('')
   const [editDate, setEditDate] = useState('')
+  const [editExpiryDate, setEditExpiryDate] = useState('')
   const [editDocNumber, setEditDocNumber] = useState<string>('')
   const [editDocType, setEditDocType] = useState('')
   const [editStorageFormat, setEditStorageFormat] = useState<DocumentStorageFormat>('digitale')
@@ -129,6 +136,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
     setEditTitle(att.title || '')
     setEditNote(att.note || '')
     setEditDate(att.date || att.createdTime?.slice(0, 10) || new Date().toISOString().slice(0, 10))
+    setEditExpiryDate(att.expiryDate || '')
     setEditDocNumber(att.docNumber ? String(att.docNumber) : '')
     setEditDocType(att.docType || '')
     setEditStorageFormat(att.storageFormat || 'digitale')
@@ -145,6 +153,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         title?: string
         note?: string
         date?: string
+        expiryDate?: string
         docNumber?: number
         docType?: string
         storageFormat?: DocumentStorageFormat
@@ -153,6 +162,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         title: editTitle,
         note: editNote,
         date: editDate,
+        expiryDate: editExpiryDate,
         docType: editDocType,
         storageFormat: editStorageFormat,
         categories: editCats,
@@ -176,6 +186,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
           title: payload.title,
           note: payload.note || undefined,
           date: payload.date,
+          expiryDate: payload.expiryDate || undefined,
           docNumber: payload.docNumber,
           docType: payload.docType || undefined,
           storageFormat: payload.storageFormat,
@@ -195,6 +206,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         title: itemTitle,
         note: payload.note || undefined,
         date: payload.date,
+        expiryDate: payload.expiryDate || undefined,
         docNumber: payload.docNumber + i,
         docType: payload.docType || undefined,
         storageFormat: payload.storageFormat,
@@ -277,6 +289,15 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Nuovo</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsRegisterOpen(true)}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold transition cursor-pointer"
+            title="Apri Registro Protocollo stampabile ed esportabile CSV"
+          >
+            <TableProperties className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+            <span className="hidden sm:inline">Registro</span>
           </button>
           <button
             type="button"
@@ -553,6 +574,24 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                   {formatDateSafe(att.date || att.createdTime)}
                 </span>
 
+                {/* Indicatore Scadenza (se scaduto o entro 30 giorni) */}
+                {(() => {
+                  const exp = getExpiryStatus(att.expiryDate)
+                  if (!exp || exp.state === 'ok') return null
+                  return (
+                    <span
+                      className={`hidden sm:inline-block text-[10px] font-extrabold px-1.5 py-0.5 rounded shrink-0 ${
+                        exp.state === 'expired'
+                          ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
+                          : 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200'
+                      }`}
+                      title={`Scadenza: ${formatDateSafe(att.expiryDate)}`}
+                    >
+                      {exp.state === 'expired' ? 'Scaduto' : `${exp.daysLeft}g`}
+                    </span>
+                  )
+                })()}
+
                 {/* Azioni rapide */}
                 <div
                   className="flex items-center gap-0.5 shrink-0"
@@ -596,6 +635,16 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         </div>
       )}
       </div>
+
+      {/* Modale Registro Protocollo Stampabile */}
+      <ProtocolRegisterModal
+        isOpen={isRegisterOpen}
+        attachments={realAttachments}
+        onClose={() => setIsRegisterOpen(false)}
+        onSelectDocument={(att) =>
+          att.hasFile !== false ? onPreviewAttachment(att) : openEditModal(att)
+        }
+      />
 
       {/* Modale Nuovo Documento */}
       <NewDocumentModal
@@ -691,8 +740,8 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-6">
                   <label className="block text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
                     Titolo personalizzato
                   </label>
@@ -702,10 +751,10 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
                     placeholder="es. Fattura Elettricità, Contratto..."
-                    className="w-full px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-400"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm sm:text-base font-bold text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-purple-400"
                   />
                 </div>
-                <div>
+                <div className="sm:col-span-3">
                   <label className="block text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
                     Data
                   </label>
@@ -713,7 +762,18 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                     type="date"
                     value={editDate}
                     onChange={(e) => setEditDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
+                    className="w-full px-2.5 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-400"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    Scadenza
+                  </label>
+                  <input
+                    type="date"
+                    value={editExpiryDate}
+                    onChange={(e) => setEditExpiryDate(e.target.value)}
+                    className="w-full px-2.5 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-800/70 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-400"
                   />
                 </div>
               </div>

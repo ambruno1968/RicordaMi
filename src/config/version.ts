@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.14.0'
+export const APP_VERSION = 'v2.0.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.14.0',
+  version: '2.0.0',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,20 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.0.0',
+    date: '29/12/2026',
+    title: 'RicordaMi 2.0: Dashboard Oggi, OCR Gemini, Registro Protocollo, Scadenze, Sync Tipologie, Backup & Code-Splitting',
+    type: 'major',
+    changes: [
+      'Nuova Dashboard "Oggi" (icona Home in barra) con appuntamenti di oggi, task in scadenza/scaduti con spunta rapida, note recenti, ultimi documenti protocollati e avvisi scadenza documenti.',
+      'Scanner & OCR con Gemini AI nel popup Nuovo Documento per estrarre automaticamente titolo, data, scadenza, tipologia e nota da immagini e PDF.',
+      'Registro Protocollo stampabile ed esportabile CSV (ordinabile per ID XX/XXXXX, titolo, data o scadenza, filtrabile per Cartacei/Digitali).',
+      'Scadenza documenti facoltativa (expiryDate) con sincronizzazione Google Drive e badge giallo/rosso per documenti in scadenza entro 30 giorni o scaduti.',
+      'Sincronizzazione automatica delle tipologie di documento su Google Drive (_doc_types.json) e Backup Completo 1-click in JSON dal menù a tre puntini (⋮).',
+      'Code-splitting con React.lazy e Suspense sulle viste principali e su GeminiAssistantModal per un avvio più rapido su mobile e desktop.',
+    ],
+  },
   {
     version: '1.14.0',
     date: '29/12/2026',

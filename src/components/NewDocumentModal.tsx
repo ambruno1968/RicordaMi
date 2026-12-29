@@ -9,10 +9,13 @@ import {
   Check,
   Hash,
   Trash2,
+  Sparkles,
 } from 'lucide-react'
 import type { DocumentStorageFormat, UploadedAttachment } from '../types/attachment.ts'
 import { formatDocId, getNextDocNumber } from '../types/attachment.ts'
 import { formatFileSize } from '../utils/file.ts'
+import { geminiService } from '../services/geminiService.ts'
+import { documentTypeService } from '../services/documentTypeService.ts'
 import { DocumentTypePicker } from './DocumentTypePicker.tsx'
 import { CategoryPicker } from './CategoryPicker.tsx'
 
@@ -20,6 +23,7 @@ export interface NewDocumentSubmitPayload {
   title: string
   note: string
   date: string
+  expiryDate: string
   docNumber: number
   docType: string
   storageFormat: DocumentStorageFormat
@@ -47,11 +51,14 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
   const [storageFormat, setStorageFormat] = useState<DocumentStorageFormat>('digitale')
   const [docNumber, setDocNumber] = useState<number>(1)
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [expiryDate, setExpiryDate] = useState('')
   const [note, setNote] = useState('')
   const [categories, setCategories] = useState<string[]>([])
   const [files, setFiles] = useState<File[]>([])
   const [dragActive, setDragActive] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const [isAnalyzingAi, setIsAnalyzingAi] = useState(false)
+  const [aiStatus, setAiStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -62,10 +69,12 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
     setStorageFormat('digitale')
     setDocNumber(getNextDocNumber(existingAttachments))
     setDate(new Date().toISOString().slice(0, 10))
+    setExpiryDate('')
     setNote('')
     setCategories(defaultCategories)
     setFiles([])
     setDragActive(false)
+    setAiStatus(null)
     setError(null)
   }, [isOpen])
 
@@ -86,6 +95,27 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
     setFiles((prev) => prev.filter((_, i) => i !== index))
   }
 
+  async function handleAnalyzeWithGemini() {
+    const firstFile = files[0]
+    if (!firstFile) return
+    setIsAnalyzingAi(true)
+    setAiStatus(null)
+    setError(null)
+    try {
+      const result = await geminiService.analyzeDocument(firstFile, documentTypeService.getTypes())
+      if (result.title) setTitle(result.title)
+      if (result.date) setDate(result.date)
+      if (result.expiryDate) setExpiryDate(result.expiryDate)
+      if (result.docType) setDocType(result.docType)
+      if (result.note) setNote(result.note)
+      setAiStatus('Campi compilati con Gemini OCR — verifica e premi Salva.')
+    } catch (err: any) {
+      setError(err?.message || 'Analisi Gemini OCR non riuscita.')
+    } finally {
+      setIsAnalyzingAi(false)
+    }
+  }
+
   async function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!title.trim() && files.length === 0) {
@@ -99,6 +129,7 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
         title: title.trim(),
         note: note.trim(),
         date: date || new Date().toISOString().slice(0, 10),
+        expiryDate: expiryDate.trim(),
         docNumber: docNumber > 0 ? Math.floor(docNumber) : getNextDocNumber(existingAttachments),
         docType: docType.trim(),
         storageFormat,
@@ -215,9 +246,9 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
             </div>
           </div>
 
-          {/* Riga 2: Titolo + Data */}
+          {/* Riga 2: Titolo + Data + Scadenza */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div className="sm:col-span-8">
+            <div className="sm:col-span-6">
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
                 Titolo
               </label>
@@ -229,11 +260,11 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
                   setTitle(e.target.value)
                   if (error) setError(null)
                 }}
-                placeholder="es. Contratto luce, Garanzia lavatrice, Atto casa..."
+                placeholder="es. Contratto luce, Garanzia lavatrice..."
                 className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-violet-400"
               />
             </div>
-            <div className="sm:col-span-4">
+            <div className="sm:col-span-3">
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
                 Data
               </label>
@@ -241,7 +272,19 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-violet-400"
+                className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-violet-400"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                Scadenza
+              </label>
+              <input
+                type="date"
+                value={expiryDate}
+                onChange={(e) => setExpiryDate(e.target.value)}
+                title="Scadenza opzionale (es. bolletta, garanzia, assicurazione)"
+                className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-800/70 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-400"
               />
             </div>
           </div>
@@ -338,6 +381,32 @@ export const NewDocumentModal: React.FC<NewDocumentModalProps> = ({
                     </button>
                   </div>
                 ))}
+
+                {geminiService.hasApiKey() &&
+                  (files[0].type.startsWith('image/') ||
+                    files[0].type === 'application/pdf' ||
+                    /\.(pdf|jpe?g|png|webp)$/i.test(files[0].name)) && (
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        disabled={isAnalyzingAi}
+                        onClick={handleAnalyzeWithGemini}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-xs font-extrabold transition cursor-pointer shadow-2xs disabled:opacity-60"
+                      >
+                        {isAnalyzingAi ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isAnalyzingAi ? 'Lettura AI in corso...' : 'Compila con Gemini AI'}</span>
+                      </button>
+                      {aiStatus && (
+                        <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 truncate">
+                          {aiStatus}
+                        </span>
+                      )}
+                    </div>
+                  )}
               </div>
             )}
           </div>

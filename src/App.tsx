@@ -1,17 +1,12 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react'
 import { Navbar, type NavView } from './components/Navbar.tsx'
-import { CalendarView } from './components/CalendarView.tsx'
 import { TaskListView } from './components/TaskListView.tsx'
-import { NotesView } from './components/NotesView.tsx'
-import { DiaryView } from './components/DiaryView.tsx'
-import { AttachmentsView } from './components/AttachmentsView.tsx'
 import { CommandPalette } from './components/CommandPalette.tsx'
 import { EventModal } from './components/EventModal.tsx'
 import { TaskModal } from './components/TaskModal.tsx'
 import { NoteModal } from './components/NoteModal.tsx'
 import { AttachmentModal } from './components/AttachmentModal.tsx'
 import { GoogleSettingsModal } from './components/GoogleSettingsModal.tsx'
-import { GeminiAssistantModal } from './components/GeminiAssistantModal.tsx'
 import type { GeminiAction } from './services/geminiService.ts'
 import { PwaInstallBanner } from './components/PwaInstallBanner.tsx'
 import {
@@ -24,14 +19,38 @@ import type { AppNoteItem, NoteColor } from './types/note.ts'
 import type { AppDiaryEntry } from './types/diary.ts'
 import { formatDocId, type UploadedAttachment } from './types/attachment.ts'
 import { exportEventsToIcs } from './utils/ics.ts'
+import { exportFullBackupJson } from './utils/backup.ts'
 import { api, clearAppCaches, type GoogleStatus } from './services/api.ts'
 import { googleClientSide } from './services/googleClientSide.ts'
 import { categoryService, normalizeCategories } from './services/categoryService.ts'
+import { documentTypeService } from './services/documentTypeService.ts'
 import { CategoryManagerModal } from './components/CategoryManagerModal.tsx'
 import { notificationService } from './services/notifications.ts'
 import { Loader2, CheckCircle, Trash2, X } from 'lucide-react'
 import { APP_VERSION } from './config/version.ts'
 import { AboutWikiModal, type AboutTabType } from './components/AboutWikiModal.tsx'
+
+// Code-splitting (lazy loading) per velocizzare l'avvio iniziale su mobile e desktop
+const TodayView = lazy(() =>
+  import('./components/TodayView.tsx').then((m) => ({ default: m.TodayView }))
+)
+const CalendarView = lazy(() =>
+  import('./components/CalendarView.tsx').then((m) => ({ default: m.CalendarView }))
+)
+const NotesView = lazy(() =>
+  import('./components/NotesView.tsx').then((m) => ({ default: m.NotesView }))
+)
+const DiaryView = lazy(() =>
+  import('./components/DiaryView.tsx').then((m) => ({ default: m.DiaryView }))
+)
+const AttachmentsView = lazy(() =>
+  import('./components/AttachmentsView.tsx').then((m) => ({ default: m.AttachmentsView }))
+)
+const GeminiAssistantModal = lazy(() =>
+  import('./components/GeminiAssistantModal.tsx').then((m) => ({
+    default: m.GeminiAssistantModal,
+  }))
+)
 
 function normalizeTaskCategories(task: AppTaskItem): string[] {
   if (Array.isArray(task.categories) && task.categories.length > 0) {
@@ -253,7 +272,10 @@ export function App() {
 
         const categoriesSyncPromise =
           purgeCache || showSyncIndicator || googleClientSide.isConnected()
-            ? categoryService.syncWithDrive().catch(() => {})
+            ? Promise.allSettled([
+                categoryService.syncWithDrive(),
+                documentTypeService.syncWithDrive(),
+              ])
             : Promise.resolve()
 
         const [statusRes, eventsRes, tasksRes, notesRes, diaryRes, attachmentsRes] =
@@ -847,6 +869,7 @@ export function App() {
       title?: string
       note?: string
       date?: string
+      expiryDate?: string
       docNumber?: number
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
@@ -905,6 +928,7 @@ export function App() {
       title: string
       note?: string
       date?: string
+      expiryDate?: string
       docNumber?: number
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
@@ -922,6 +946,7 @@ export function App() {
       title?: string
       note?: string
       date?: string
+      expiryDate?: string
       docNumber?: number
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
@@ -931,6 +956,8 @@ export function App() {
     const cleanTitle = updates.title !== undefined ? updates.title.trim() || undefined : undefined
     const cleanNote = updates.note !== undefined ? updates.note.trim() || undefined : undefined
     const cleanDate = updates.date !== undefined ? updates.date.trim() || undefined : undefined
+    const cleanExpiry =
+      updates.expiryDate !== undefined ? updates.expiryDate.trim() || undefined : undefined
     const cleanDocType =
       updates.docType !== undefined ? updates.docType.trim() || undefined : undefined
     const cleanCats =
@@ -947,6 +974,7 @@ export function App() {
           title: updates.title !== undefined ? cleanTitle : a.title,
           note: updates.note !== undefined ? cleanNote : a.note,
           date: updates.date !== undefined ? cleanDate : a.date,
+          expiryDate: updates.expiryDate !== undefined ? cleanExpiry : a.expiryDate,
           docNumber: updates.docNumber !== undefined ? updates.docNumber : a.docNumber,
           docType: updates.docType !== undefined ? cleanDocType : a.docType,
           storageFormat:
@@ -964,6 +992,7 @@ export function App() {
             title: updates.title !== undefined ? cleanTitle : prev.title,
             note: updates.note !== undefined ? cleanNote : prev.note,
             date: updates.date !== undefined ? cleanDate : prev.date,
+            expiryDate: updates.expiryDate !== undefined ? cleanExpiry : prev.expiryDate,
             docNumber: updates.docNumber !== undefined ? updates.docNumber : prev.docNumber,
             docType: updates.docType !== undefined ? cleanDocType : prev.docType,
             storageFormat:
@@ -1207,6 +1236,9 @@ export function App() {
           setIsSearchOpen(true)
         }}
         onOpenGemini={() => setIsGeminiOpen(true)}
+        onExportBackup={() => {
+          exportFullBackupJson({ events, tasks, notes, diaryEntries, attachments })
+        }}
       />
 
       {/* Area Centrale — Ogni vista gestisce il proprio frame scorrevole indipendente */}
@@ -1224,7 +1256,29 @@ export function App() {
               </p>
             </div>
           ) : (
-            <>
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center py-20 text-slate-400">
+                  <Loader2 className="w-8 h-8 animate-spin text-violet-500" />
+                </div>
+              }
+            >
+              {currentView === 'today' && (
+                <TodayView
+                  events={events}
+                  tasks={tasks}
+                  notes={notes}
+                  attachments={attachments}
+                  onSelectView={setCurrentView}
+                  onOpenEvent={(evt) => handleOpenEventModal(evt)}
+                  onOpenNewEvent={() => handleOpenEventModal()}
+                  onOpenTask={(t) => handleOpenTaskModal(t)}
+                  onToggleTask={(t) => handleToggleTask(t.id)}
+                  onOpenNewTask={() => handleOpenTaskModal()}
+                  onPreviewAttachment={(att) => setPreviewAttachment(att)}
+                />
+              )}
+
               {currentView === 'calendar' && (
                 <CalendarView
                   events={events}
@@ -1289,7 +1343,7 @@ export function App() {
                   isGoogleDriveConfigured={googleStatus.isGoogleConfigured}
                 />
               )}
-            </>
+            </Suspense>
           )}
         </main>
 
@@ -1401,9 +1455,11 @@ export function App() {
         onClose={() => setIsCategoryManagerOpen(false)}
       />
 
-      <GeminiAssistantModal
-        isOpen={isGeminiOpen}
-        onClose={() => setIsGeminiOpen(false)}
+      {isGeminiOpen && (
+        <Suspense fallback={null}>
+          <GeminiAssistantModal
+            isOpen={isGeminiOpen}
+            onClose={() => setIsGeminiOpen(false)}
         events={events}
         tasks={tasks}
         categories={categoryService.getCategories().map((c) => c.label)}
@@ -1461,7 +1517,9 @@ export function App() {
           await googleClientSide.signIn()
           await loadAllData(false, false)
         }}
-      />
+          />
+        </Suspense>
+      )}
 
       <CommandPalette
         isOpen={isSearchOpen}
