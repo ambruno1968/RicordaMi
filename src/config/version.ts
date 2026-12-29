@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.12.4'
+export const APP_VERSION = 'v1.13.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.12.4',
+  version: '1.13.0',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.13.0',
+    date: '29/12/2026',
+    title: 'Cartella Unica Google Drive "AppRicordami" & Migrazione Automatica',
+    type: 'minor',
+    changes: [
+      'Unificata la cartella di archiviazione su Google Drive in una sola cartella canonica chiamata "AppRicordami".',
+      'Aggiunta migrazione automatica e sicura al primo avvio: rinomina la cartella RicordaMi_Archivio canonica in AppRicordami, trasferisce tutti i file e le sottocartelle da eventuali cartelle duplicate (conservando il file JSON di sistema più recente) e sposta nel cestino le sole cartelle rimaste completamente vuote.',
+    ],
+  },
   {
     version: '1.12.4',
     date: '29/12/2026',
