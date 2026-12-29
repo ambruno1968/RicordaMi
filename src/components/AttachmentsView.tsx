@@ -20,6 +20,9 @@ import {
   Monitor,
   Hash,
   TableProperties,
+  CalendarDays,
+  CheckSquare,
+  StickyNote,
 } from 'lucide-react'
 import type { DocumentStorageFormat, UploadedAttachment } from '../types/attachment.ts'
 import { formatDocId, getExpiryStatus } from '../types/attachment.ts'
@@ -521,6 +524,49 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                 >
                   {hasCustomTitle ? att.title : att.name}
                 </span>
+
+                {/* Icona origine documento (Agenda / Task / Note / Documenti) */}
+                {(() => {
+                  const src = att.source || 'documenti'
+                  if (src === 'agenda') {
+                    return (
+                      <span
+                        className="inline-flex items-center justify-center p-1 rounded-md bg-indigo-50 text-indigo-600 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800 shrink-0"
+                        title="Origine: Agenda"
+                      >
+                        <CalendarDays className="w-3 h-3" />
+                      </span>
+                    )
+                  }
+                  if (src === 'task') {
+                    return (
+                      <span
+                        className="inline-flex items-center justify-center p-1 rounded-md bg-emerald-50 text-emerald-600 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 shrink-0"
+                        title="Origine: Task"
+                      >
+                        <CheckSquare className="w-3 h-3" />
+                      </span>
+                    )
+                  }
+                  if (src === 'note') {
+                    return (
+                      <span
+                        className="inline-flex items-center justify-center p-1 rounded-md bg-amber-50 text-amber-600 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800 shrink-0"
+                        title="Origine: Note"
+                      >
+                        <StickyNote className="w-3 h-3" />
+                      </span>
+                    )
+                  }
+                  return (
+                    <span
+                      className="inline-flex items-center justify-center p-1 rounded-md bg-violet-50 text-violet-600 border border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800 shrink-0"
+                      title="Origine: Documenti"
+                    >
+                      <Paperclip className="w-3 h-3" />
+                    </span>
+                  )
+                })()}
 
                 {/* Categorie compatte */}
                 {attCategories.length > 0 && (

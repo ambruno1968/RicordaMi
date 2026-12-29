@@ -196,7 +196,9 @@ export const EventModal: React.FC<EventModalProps> = ({
     setIsUploading(true)
 
     try {
-      const uploadPromises = Array.from(files).map((f) => api.uploadFile(f))
+      const uploadPromises = Array.from(files).map((f) =>
+        api.uploadFile(f, [], { source: 'agenda' })
+      )
       const uploadedResults = await Promise.all(uploadPromises)
 
       const newAtts: EventAttachment[] = uploadedResults.map((u) => ({
@@ -223,7 +225,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   async function handleSaveVoiceMemo(audioFile: File) {
     setIsUploading(true)
     try {
-      const uploaded = await api.uploadFile(audioFile)
+      const uploaded = await api.uploadFile(audioFile, [], { source: 'agenda' })
       setAttachments((prev) => [
         ...prev,
         {

@@ -1,4 +1,5 @@
 export type DocumentStorageFormat = 'cartaceo' | 'digitale'
+export type DocumentSource = 'agenda' | 'task' | 'note' | 'documenti'
 
 export interface UploadedAttachment {
   id: string
@@ -12,6 +13,7 @@ export interface UploadedAttachment {
   storageFormat?: DocumentStorageFormat // 'cartaceo' | 'digitale'
   hasFile?: boolean // false per documenti cartacei salvati solo come scheda (senza file allegato)
   previewId?: string // ID file anteprima leggera salvata in Archivio_Anteprime su Google Drive
+  source?: DocumentSource // Origine caricamento: agenda, task, note o documenti
   mimeType: string
   size: number
   webViewLink?: string

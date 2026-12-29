@@ -1641,6 +1641,7 @@ class GoogleClientSide {
       hasFile?: boolean
       previewId?: string
       expiryDate?: string
+      source?: 'agenda' | 'task' | 'note' | 'documenti'
     }
   ): { description: string; appProperties: Record<string, string> } {
     const cleanCats = categories.filter((c) => c && c.trim().length > 0)
@@ -1681,6 +1682,9 @@ class GoogleClientSide {
       if (docMeta.expiryDate !== undefined) {
         appProperties.ricordami_expiry = docMeta.expiryDate.trim()
       }
+      if (docMeta.source !== undefined) {
+        appProperties.ricordami_source = docMeta.source
+      }
     }
 
     return { description, appProperties }
@@ -1699,9 +1703,15 @@ class GoogleClientSide {
     hasFile?: boolean
     previewId?: string
     expiryDate?: string
+    source?: 'agenda' | 'task' | 'note' | 'documenti'
   } {
     const date = appProperties?.ricordami_date?.trim() || undefined
     const expiryDate = appProperties?.ricordami_expiry?.trim() || undefined
+    const rawSource = appProperties?.ricordami_source
+    const source: 'agenda' | 'task' | 'note' | 'documenti' | undefined =
+      rawSource === 'agenda' || rawSource === 'task' || rawSource === 'note' || rawSource === 'documenti'
+        ? rawSource
+        : undefined
     const rawNum = appProperties?.ricordami_doc_num
     const parsedNum = rawNum !== undefined && rawNum !== '' ? Number(rawNum) : NaN
     const docNumber = Number.isFinite(parsedNum) && parsedNum > 0 ? Math.floor(parsedNum) : undefined
@@ -1711,7 +1721,7 @@ class GoogleClientSide {
       rawFormat === 'cartaceo' || rawFormat === 'digitale' ? rawFormat : undefined
     const hasFile = appProperties?.ricordami_no_file === '1' ? false : true
     const previewId = appProperties?.ricordami_preview_id?.trim() || undefined
-    const extraMeta = { date, docNumber, docType, storageFormat, hasFile, previewId, expiryDate }
+    const extraMeta = { date, docNumber, docType, storageFormat, hasFile, previewId, expiryDate, source }
 
     const rawDesc = description || ''
     if (!rawDesc.trim()) return extraMeta
@@ -1965,6 +1975,7 @@ class GoogleClientSide {
       storageFormat?: 'cartaceo' | 'digitale'
       hasFile?: boolean
       expiryDate?: string
+      source?: 'agenda' | 'task' | 'note' | 'documenti'
     }
   ): Promise<UploadedAttachment> {
     const isVoice = this.isVoiceNoteFile(file.type, file.name)
@@ -1989,6 +2000,7 @@ class GoogleClientSide {
         storageFormat: meta?.storageFormat || 'digitale',
         hasFile: effectiveHasFile,
         expiryDate: meta?.expiryDate,
+        source: meta?.source,
       }
     )
 
@@ -2051,6 +2063,7 @@ class GoogleClientSide {
       hasFile: parsedMeta.hasFile !== undefined ? parsedMeta.hasFile : effectiveHasFile,
       previewId: parsedMeta.previewId,
       expiryDate: parsedMeta.expiryDate ?? (meta?.expiryDate?.trim() || undefined),
+      source: parsedMeta.source ?? meta?.source,
       mimeType: uploaded.mimeType || file.type,
       size: Number(uploaded.size || file.size),
       webViewLink: uploaded.webViewLink || `https://drive.google.com/file/d/${uploaded.id}/view`,
@@ -2074,6 +2087,7 @@ class GoogleClientSide {
       storageFormat?: 'cartaceo' | 'digitale'
       hasFile?: boolean
       expiryDate?: string
+      source?: 'agenda' | 'task' | 'note' | 'documenti'
     }
   ): Promise<void> {
     const cleanCats = (payload.categories || []).filter((c) => c && c.trim().length > 0)
@@ -2088,6 +2102,7 @@ class GoogleClientSide {
         storageFormat: payload.storageFormat,
         hasFile: payload.hasFile,
         expiryDate: payload.expiryDate,
+        source: payload.source,
       }
     )
 
@@ -2261,6 +2276,7 @@ class GoogleClientSide {
         hasFile: meta.hasFile !== false,
         previewId: meta.previewId,
         expiryDate: meta.expiryDate,
+        source: meta.source,
         mimeType: f.mimeType,
         size: Number(f.size || 0),
         webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,

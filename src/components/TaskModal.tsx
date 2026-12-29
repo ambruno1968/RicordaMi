@@ -15,6 +15,7 @@ import {
   Mic,
   Music,
   Pencil,
+  Repeat,
 } from 'lucide-react'
 import type { AppTaskItem, TaskPriority } from '../types/task.ts'
 import { PRIORITY_CONFIG } from '../types/task.ts'
@@ -34,6 +35,44 @@ interface TaskModalProps {
   onCreateCalendarEventFromTask?: (task: AppTaskItem) => void
 }
 
+type TaskRecurrence = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
+
+function addRecurrenceOffset(dateStr: string, freq: TaskRecurrence, index: number): string {
+  const clean = (dateStr || new Date().toISOString().slice(0, 10)).slice(0, 10)
+  const [y, m, d] = clean.split('-').map(Number)
+  if (!y || !m || !d || index === 0 || freq === 'none') return clean
+  if (freq === 'daily') {
+    const dt = new Date(Date.UTC(y, m - 1, d + index))
+    return dt.toISOString().slice(0, 10)
+  }
+  if (freq === 'weekly') {
+    const dt = new Date(Date.UTC(y, m - 1, d + index * 7))
+    return dt.toISOString().slice(0, 10)
+  }
+  if (freq === 'monthly') {
+    const targetMonth = m - 1 + index
+    const dt = new Date(Date.UTC(y, targetMonth, 1))
+    const maxDay = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate()
+    dt.setUTCDate(Math.min(d, maxDay))
+    return dt.toISOString().slice(0, 10)
+  }
+  if (freq === 'yearly') {
+    const dt = new Date(Date.UTC(y + index, m - 1, 1))
+    const maxDay = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate()
+    dt.setUTCDate(Math.min(d, maxDay))
+    return dt.toISOString().slice(0, 10)
+  }
+  return clean
+}
+
+const DEFAULT_RECURRENCE_COUNTS: Record<TaskRecurrence, number> = {
+  none: 1,
+  daily: 7,
+  weekly: 8,
+  monthly: 12,
+  yearly: 5,
+}
+
 export const TaskModal: React.FC<TaskModalProps> = ({
   task,
   onClose,
@@ -43,6 +82,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   onCreateCalendarEventFromTask,
 }) => {
   const isEditing = Boolean(task?.id)
+  const [recurrence, setRecurrence] = useState<TaskRecurrence>('none')
+  const [recurrenceCount, setRecurrenceCount] = useState<number>(8)
 
   const [title, setTitle] = useState(task?.title || '')
   const [completed, setCompleted] = useState(Boolean(task?.completed))
@@ -79,7 +120,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     setIsUploading(true)
 
     try {
-      const uploadPromises = Array.from(files).map((f) => api.uploadFile(f, categories))
+      const uploadPromises = Array.from(files).map((f) =>
+        api.uploadFile(f, categories, { source: 'task' })
+      )
       const uploadedResults = await Promise.all(uploadPromises)
 
       const newAtts: EventAttachment[] = uploadedResults.map((u) => ({
@@ -106,7 +149,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   async function handleSaveVoiceMemo(audioFile: File) {
     setIsUploading(true)
     try {
-      const uploaded = await api.uploadFile(audioFile, categories)
+      const uploaded = await api.uploadFile(audioFile, categories, { source: 'task' })
       setAttachments((prev) => [
         ...prev,
         {
@@ -155,30 +198,44 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     setIsSaving(true)
     try {
       const nowIso = new Date().toISOString()
-      const taskItem: AppTaskItem = {
-        id: task?.id || `task_${Date.now()}`,
-        title: title.trim(),
-        description: description.trim(),
-        completed,
-        completedAt: completed
-          ? task?.completed
-            ? task.completedAt || task.updatedAt || nowIso
-            : nowIso
-          : undefined,
-        dueDate: dueDate || undefined,
-        priority,
-        categories,
-        category: categories.length > 0 ? categories.join(',') : undefined,
-        subtasks,
-        attachments,
-        calendarEventId: task?.calendarEventId,
-        googleTaskId: task?.googleTaskId,
-        googleTaskListId: task?.googleTaskListId,
-        createdAt: task?.createdAt || new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }
+      const baseTs = Date.now()
+      const totalOccurrences =
+        !isEditing && recurrence !== 'none'
+          ? Math.max(2, Math.min(60, Math.floor(recurrenceCount || DEFAULT_RECURRENCE_COUNTS[recurrence])))
+          : 1
+      const startDate = dueDate || new Date().toISOString().slice(0, 10)
 
-      onSave(taskItem)
+      for (let i = 0; i < totalOccurrences; i++) {
+        const occDate =
+          totalOccurrences > 1
+            ? addRecurrenceOffset(startDate, recurrence, i)
+            : dueDate || undefined
+
+        const taskItem: AppTaskItem = {
+          id: task?.id || `task_${baseTs}${totalOccurrences > 1 ? `_${i}` : ''}`,
+          title: title.trim(),
+          description: description.trim(),
+          completed,
+          completedAt: completed
+            ? task?.completed
+              ? task.completedAt || task.updatedAt || nowIso
+              : nowIso
+            : undefined,
+          dueDate: occDate,
+          priority,
+          categories,
+          category: categories.length > 0 ? categories.join(',') : undefined,
+          subtasks: subtasks.map((s) => ({ ...s })),
+          attachments: [...attachments],
+          calendarEventId: task?.calendarEventId,
+          googleTaskId: task?.googleTaskId,
+          googleTaskListId: task?.googleTaskListId,
+          createdAt: task?.createdAt || nowIso,
+          updatedAt: nowIso,
+        }
+
+        await onSave(taskItem)
+      }
       onClose()
     } finally {
       setIsSaving(false)
@@ -241,31 +298,17 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 <span>{completed ? 'Eseguita' : 'Da fare'}</span>
               </button>
             </div>
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setCompleted((v) => !v)}
-                title={completed ? 'Segna come da fare' : 'Segna come eseguita'}
-                className={`w-10 h-10 rounded-xl flex items-center justify-center border-2 transition shrink-0 cursor-pointer ${
-                  completed
-                    ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
-                    : 'bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-transparent hover:border-emerald-500'
-                }`}
-              >
-                <Check className="w-5 h-5 stroke-[3]" />
-              </button>
-              <input
-                type="text"
-                required
-                autoFocus
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="es. Pagare bolletta, Inviare documento, Fare la spesa..."
-                className={`w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-base sm:text-lg font-bold transition ${
-                  completed ? 'line-through opacity-75' : ''
-                }`}
-              />
-            </div>
+            <input
+              type="text"
+              required
+              autoFocus
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="es. Pagare bolletta, Inviare documento, Fare la spesa..."
+              className={`w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-base sm:text-lg font-bold transition ${
+                completed ? 'line-through opacity-75' : ''
+              }`}
+            />
           </div>
 
           {/* Priorità e Scadenza */}
@@ -311,6 +354,77 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Ripetizione (solo in creazione di una nuova attività) */}
+          {!isEditing && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <Repeat className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Ripetizione</span>
+                </label>
+                {recurrence !== 'none' && (
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                    <span>Volte:</span>
+                    <input
+                      type="number"
+                      min={2}
+                      max={60}
+                      value={recurrenceCount}
+                      onChange={(e) =>
+                        setRecurrenceCount(Math.max(2, Math.min(60, Number(e.target.value) || 2)))
+                      }
+                      className="w-16 px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 text-xs font-extrabold text-emerald-700 dark:text-emerald-300 text-center outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {(
+                  [
+                    { id: 'none', label: 'Mai' },
+                    { id: 'daily', label: 'Giorno' },
+                    { id: 'weekly', label: 'Settimana' },
+                    { id: 'monthly', label: 'Mese' },
+                    { id: 'yearly', label: 'Anno' },
+                  ] as Array<{ id: TaskRecurrence; label: string }>
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setRecurrence(opt.id)
+                      if (opt.id !== 'none') {
+                        setRecurrenceCount(DEFAULT_RECURRENCE_COUNTS[opt.id])
+                        if (!dueDate) setDueDate(new Date().toISOString().slice(0, 10))
+                      }
+                    }}
+                    className={`py-2 px-1 rounded-xl text-[10px] sm:text-xs font-bold border transition cursor-pointer whitespace-nowrap overflow-hidden text-ellipsis ${
+                      recurrence === opt.id
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs font-extrabold'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              {recurrence !== 'none' && (
+                <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  Creerà <strong>{recurrenceCount}</strong> occorrenze dal{' '}
+                  <strong>{dueDate || new Date().toISOString().slice(0, 10)}</strong> al{' '}
+                  <strong>
+                    {addRecurrenceOffset(
+                      dueDate || new Date().toISOString().slice(0, 10),
+                      recurrence,
+                      Math.max(1, recurrenceCount - 1)
+                    )}
+                  </strong>
+                  . Potrai poi eliminarle singolarmente, future o tutte insieme.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Categorie Gestibili (Multi-selezione) */}
           <CategoryPicker values={categories} onChange={setCategories} />

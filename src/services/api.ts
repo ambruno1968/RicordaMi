@@ -166,13 +166,23 @@ async function reserveNextDocNumber(requested?: number): Promise<number> {
   await prevLock
   try {
     const existing = await localDB.getAllAttachments().catch(() => [] as UploadedAttachment[])
-    const dbNext = getNextDocNumber(existing)
+    let maxKnown = Math.max(getNextDocNumber(existing) - 1, lastReservedDocNumber)
+
+    // Se connessi a Google Drive, verifica anche gli ID presenti sul cloud per evitare collisioni multi-dispositivo
+    if (!requested && googleClientSide.isConnected() && (typeof navigator === 'undefined' || navigator.onLine)) {
+      try {
+        const driveFiles = await googleClientSide.listDriveFiles()
+        const driveMax = getNextDocNumber(driveFiles) - 1
+        if (driveMax > maxKnown) maxKnown = driveMax
+      } catch {}
+    }
+
     if (typeof requested === 'number' && Number.isFinite(requested) && requested > 0) {
       const clean = Math.floor(requested)
-      lastReservedDocNumber = Math.max(lastReservedDocNumber, dbNext - 1, clean)
+      lastReservedDocNumber = Math.max(maxKnown, clean)
       return clean
     }
-    const next = Math.max(dbNext, lastReservedDocNumber + 1)
+    const next = maxKnown + 1
     lastReservedDocNumber = next
     return next
   } finally {
@@ -184,17 +194,38 @@ async function assignMissingDocNumbers(
   items: UploadedAttachment[],
   syncToDrive: boolean
 ): Promise<UploadedAttachment[]> {
-  const missing = items
-    .filter((a) => !a.docNumber || !Number.isFinite(a.docNumber) || a.docNumber <= 0)
-    .sort((a, b) => (a.createdTime || '').localeCompare(b.createdTime || ''))
+  // Ordina cronologicamente (il più vecchio mantiene il suo ID originale in caso di duplicato)
+  const chronological = [...items].sort((a, b) =>
+    (a.createdTime || '').localeCompare(b.createdTime || '')
+  )
 
-  if (missing.length === 0) return items
+  const usedNumbers = new Set<number>()
+  let maxNum = lastReservedDocNumber
+  const needsReassign: UploadedAttachment[] = []
 
-  let nextNum = Math.max(getNextDocNumber(items), lastReservedDocNumber + 1)
+  for (const att of chronological) {
+    const num =
+      typeof att.docNumber === 'number' && Number.isFinite(att.docNumber) && att.docNumber > 0
+        ? Math.floor(att.docNumber)
+        : 0
+    if (num > 0 && !usedNumbers.has(num)) {
+      usedNumbers.add(num)
+      if (num > maxNum) maxNum = num
+    } else {
+      needsReassign.push(att)
+    }
+  }
+
+  lastReservedDocNumber = Math.max(lastReservedDocNumber, maxNum)
+
+  if (needsReassign.length === 0) return items
+
+  let nextNum = maxNum + 1
   const assignedMap = new Map<string, number>()
 
-  for (const att of missing) {
+  for (const att of needsReassign) {
     assignedMap.set(att.id, nextNum)
+    usedNumbers.add(nextNum)
     nextNum++
   }
   lastReservedDocNumber = nextNum - 1
@@ -382,6 +413,7 @@ export const api = {
       storageFormat?: 'cartaceo' | 'digitale'
       hasFile?: boolean
       expiryDate?: string
+      source?: 'agenda' | 'task' | 'note' | 'documenti'
     }
   ): Promise<UploadedAttachment> {
     const cleanCats = categories.filter((c) => c && c.trim().length > 0)
@@ -389,6 +421,7 @@ export const api = {
     const cleanNote = meta?.note?.trim() || undefined
     const cleanDate = meta?.date?.trim() || new Date().toISOString().slice(0, 10)
     const cleanExpiry = meta?.expiryDate?.trim() || undefined
+    const cleanSource = meta?.source || 'documenti'
     const cleanDocNumber = await reserveNextDocNumber(meta?.docNumber)
     const cleanDocType = meta?.docType?.trim() || undefined
     const cleanFormat: 'cartaceo' | 'digitale' = meta?.storageFormat || 'digitale'
@@ -410,6 +443,7 @@ export const api = {
           storageFormat: cleanFormat,
           hasFile: effectiveHasFile,
           expiryDate: cleanExpiry,
+          source: cleanSource,
         })
 
         // Carica l'anteprima leggera in Archivio_Anteprime e collegala al file originale
@@ -456,6 +490,7 @@ export const api = {
       storageFormat: cleanFormat,
       hasFile: effectiveHasFile,
       expiryDate: cleanExpiry,
+      source: cleanSource,
       mimeType: file.type || 'application/octet-stream',
       size: effectiveHasFile ? file.size : 0,
       createdTime: new Date().toISOString(),
@@ -681,6 +716,7 @@ export const api = {
             hasFile: df.hasFile !== undefined ? df.hasFile : loc?.hasFile !== false,
             previewId: df.previewId || loc?.previewId,
             expiryDate: df.expiryDate || loc?.expiryDate,
+            source: df.source || loc?.source,
             categories: mergedCats,
             category: mergedCats && mergedCats.length > 0 ? mergedCats.join(',') : undefined,
           }

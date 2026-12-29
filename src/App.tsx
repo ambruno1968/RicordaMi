@@ -779,6 +779,7 @@ export function App() {
 
     const uploaded = await api.uploadFile(file, cats, {
       title: noteTitle,
+      source: 'note',
       note: transcript?.trim() || undefined,
       date: todayStr,
     })

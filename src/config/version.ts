@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.0.2'
+export const APP_VERSION = 'v2.0.3'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.0.2',
+  version: '2.0.3',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,18 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.0.3',
+    date: '29/12/2026',
+    title: 'Ripetizione Task, Fix ID Duplicati, Origine Documento & Spunta Semplificata',
+    type: 'patch',
+    changes: [
+      'Aggiunta la ripetizione per Giorno, Settimana, Mese e Anno nella creazione dei task (con numero di occorrenze personalizzabile e collegamento automatico all\'eliminazione selettiva della serie).',
+      'Risolto il problema degli ID documento duplicati: reserveNextDocNumber verifica anche gli ID presenti su Google Drive e assignMissingDocNumbers deduplica automaticamente eventuali collisioni esistenti.',
+      'Aggiunta icona origine documento (Agenda, Task, Note, Documenti) nell\'elenco compatto e nell\'anteprima, salvata anche su Google Drive (ricordami_source).',
+      'Rimossa la spunta duplicata nel modale Task: resta solo il pulsante chiaro Da fare / Eseguita.',
+    ],
+  },
   {
     version: '2.0.2',
     date: '29/12/2026',
