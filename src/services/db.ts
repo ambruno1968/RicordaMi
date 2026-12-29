@@ -1,4 +1,4 @@
-import { openDB, deleteDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { UploadedAttachment } from '../types/attachment.ts'
 import type { AppNoteItem } from '../types/note.ts'
 import type { AppDiaryEntry } from '../types/diary.ts'
@@ -40,24 +40,6 @@ interface RicordaMiDB extends DBSchema {
 }
 
 let dbPromise: Promise<IDBPDatabase<RicordaMiDB>> | null = null
-
-// Pulizia una tantum di eventuali database legacy del vecchio progetto
-if (typeof window !== 'undefined') {
-  try {
-    if (!localStorage.getItem('ricordami_legacy_purged_v09')) {
-      deleteDB('memotralci_pwa_db').catch(() => {})
-      const keysToRemove: string[] = []
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i)
-        if (k && k.toLowerCase().includes('memotralci')) {
-          keysToRemove.push(k)
-        }
-      }
-      keysToRemove.forEach((k) => localStorage.removeItem(k))
-      localStorage.setItem('ricordami_legacy_purged_v09', 'true')
-    }
-  } catch {}
-}
 
 function getDB() {
   if (!dbPromise) {

@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.13.0'
+export const APP_VERSION = 'v1.13.1'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.13.0',
+  version: '1.13.1',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.13.1',
+    date: '29/12/2026',
+    title: 'Pulizia Dead Code, Rimozione Backend server/ & Migrazione Legacy',
+    type: 'patch',
+    changes: [
+      'Rimosso l\'asset inutilizzato hero.png, la cartella backend server/ non più necessaria e 114 pacchetti npm inutilizzati (clsx, tailwind-merge, express, googleapis, ecc.).',
+      'Eliminata la pulizia legacy memotralci_* e il codice di migrazione RicordaMi_Archivio ora che tutti i dati sono su AppRicordami.',
+      'Avvio diretto su cartella unica AppRicordami con meno chiamate API.',
+    ],
+  },
   {
     version: '1.13.0',
     date: '29/12/2026',

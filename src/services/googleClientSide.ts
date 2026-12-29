@@ -1540,142 +1540,6 @@ class GoogleClientSide {
     return canonicalId
   }
 
-  private async listFolderChildren(
-    folderId: string
-  ): Promise<Array<{ id: string; name: string; mimeType: string; modifiedTime?: string }>> {
-    const children: Array<{ id: string; name: string; mimeType: string; modifiedTime?: string }> = []
-    let pageToken: string | undefined
-    do {
-      const q = `'${folderId}' in parents and trashed = false`
-      const url =
-        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}` +
-        `&fields=nextPageToken,files(id,name,mimeType,modifiedTime)&pageSize=100` +
-        (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '')
-      const res = await this.fetchWithAuth(url)
-      if (!res.ok) break
-      const data = await res.json()
-      if (Array.isArray(data.files)) children.push(...data.files)
-      pageToken = data.nextPageToken
-    } while (pageToken)
-    return children
-  }
-
-  private async mergeDriveFolderContents(sourceId: string, targetId: string): Promise<void> {
-    if (!sourceId || !targetId || sourceId === targetId) return
-    const [sourceChildren, targetChildren] = await Promise.all([
-      this.listFolderChildren(sourceId),
-      this.listFolderChildren(targetId),
-    ])
-
-    const targetFoldersByName = new Map<string, { id: string; name: string }>()
-    const targetFilesByName = new Map<string, { id: string; name: string; modifiedTime?: string }>()
-    for (const tc of targetChildren) {
-      if (tc.mimeType === 'application/vnd.google-apps.folder') {
-        targetFoldersByName.set(tc.name.toLowerCase(), tc)
-      } else {
-        targetFilesByName.set(tc.name.toLowerCase(), tc)
-      }
-    }
-
-    for (const item of sourceChildren) {
-      try {
-        if (item.mimeType === 'application/vnd.google-apps.folder') {
-          const existingTargetFolder = targetFoldersByName.get(item.name.toLowerCase())
-          if (existingTargetFolder) {
-            await this.mergeDriveFolderContents(item.id, existingTargetFolder.id)
-            if (await this.isDriveFolderEmpty(item.id)) {
-              await this.fetchWithAuth(`https://www.googleapis.com/drive/v3/files/${item.id}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ trashed: true }),
-              }).catch(() => {})
-            }
-          } else {
-            await this.fetchWithAuth(
-              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-                item.id
-              )}?addParents=${encodeURIComponent(targetId)}&removeParents=${encodeURIComponent(
-                sourceId
-              )}`,
-              { method: 'PATCH' }
-            )
-            targetFoldersByName.set(item.name.toLowerCase(), item)
-          }
-          continue
-        }
-
-        // Per i file JSON di sistema con lo stesso nome, conserva solo il più recente
-        const lowerName = item.name.toLowerCase()
-        const isSysJson =
-          lowerName === '_settings.json' ||
-          lowerName === '_categories.json' ||
-          lowerName === '_notes.json' ||
-          lowerName === '_diary.json' ||
-          lowerName === '_tasks_index.json' ||
-          lowerName === 'tasks.json'
-        const existingTargetFile = targetFilesByName.get(lowerName)
-        if (isSysJson && existingTargetFile) {
-          const srcTime = new Date(item.modifiedTime || 0).getTime()
-          const dstTime = new Date(existingTargetFile.modifiedTime || 0).getTime()
-          if (srcTime > dstTime) {
-            // Il file sorgente è più recente: sposta il vecchio nel cestino e trasferisci il nuovo
-            await this.fetchWithAuth(
-              `https://www.googleapis.com/drive/v3/files/${existingTargetFile.id}`,
-              {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ trashed: true }),
-              }
-            ).catch(() => {})
-            await this.fetchWithAuth(
-              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-                item.id
-              )}?addParents=${encodeURIComponent(targetId)}&removeParents=${encodeURIComponent(
-                sourceId
-              )}`,
-              { method: 'PATCH' }
-            )
-            targetFilesByName.set(lowerName, item)
-          } else {
-            await this.fetchWithAuth(`https://www.googleapis.com/drive/v3/files/${item.id}`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ trashed: true }),
-            }).catch(() => {})
-          }
-          continue
-        }
-
-        // Tutti gli altri file (allegati, documenti, note vocali, task): sposta senza mai eliminarli
-        await this.fetchWithAuth(
-          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-            item.id
-          )}?addParents=${encodeURIComponent(targetId)}&removeParents=${encodeURIComponent(
-            sourceId
-          )}`,
-          { method: 'PATCH' }
-        )
-      } catch (err) {
-        console.warn('[Google Drive Migrazione] Impossibile spostare elemento:', item.name, err)
-      }
-    }
-  }
-
-  private clearSubfolderCaches() {
-    this.cachedAttachmentsFolderId = null
-    this.cachedVoiceFolderId = null
-    this.cachedNotesFolderId = null
-    this.cachedDiaryFolderId = null
-    this.cachedTaskFolderId = null
-    try {
-      localStorage.removeItem(STORAGE_KEYS.ATTACHMENTS_FOLDER_ID)
-      localStorage.removeItem(STORAGE_KEYS.VOICE_FOLDER_ID)
-      localStorage.removeItem(STORAGE_KEYS.NOTES_FOLDER_ID)
-      localStorage.removeItem(STORAGE_KEYS.DIARY_FOLDER_ID)
-      localStorage.removeItem(STORAGE_KEYS.TASK_FOLDER_ID)
-    } catch {}
-  }
-
   public async resolveDriveFolderId(): Promise<string> {
     if (this.cachedFolderId && this.verifiedRootFolderInSession) {
       return this.cachedFolderId
@@ -1687,94 +1551,33 @@ class GoogleClientSide {
 
     this.pendingRootFolderPromise = (async () => {
       const folderName = this.getDriveFolderName() // 'AppRicordami'
-      const legacyFolderName = 'RicordaMi_Archivio'
 
       try {
-        const query = `'root' in parents and (name = '${folderName.replace(/'/g, "\\'")}' or name = '${legacyFolderName}') and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+        const folderQuery = `'root' in parents and name = '${folderName.replace(/'/g, "\\'")}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
         const res = await this.fetchWithAuth(
-          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&orderBy=createdTime%20asc&fields=files(id,name,createdTime)&pageSize=30`
+          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(folderQuery)}&orderBy=createdTime%20asc&fields=files(id,name,createdTime)&pageSize=20`
         )
 
         if (res.ok) {
           const data = await res.json()
-          const allMatches: Array<{ id: string; name?: string }> = Array.isArray(data.files)
+          const files: Array<{ id: string; name?: string }> = Array.isArray(data.files)
             ? data.files
             : []
-          const newMatches = allMatches.filter((f) => f.name === folderName)
-          const legacyMatches = allMatches.filter((f) => f.name === legacyFolderName)
-
-          let canonicalId = ''
-
-          if (newMatches.length > 0) {
-            canonicalId = await this.pickCanonicalAndCleanupDuplicates(
-              newMatches,
-              this.cachedFolderId
-            )
-            // Unisci eventuali duplicati di AppRicordami non vuoti
-            for (const extra of newMatches) {
-              if (extra.id !== canonicalId) {
-                await this.mergeDriveFolderContents(extra.id, canonicalId)
-                if (await this.isDriveFolderEmpty(extra.id)) {
-                  await this.fetchWithAuth(`https://www.googleapis.com/drive/v3/files/${extra.id}`, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ trashed: true }),
-                  }).catch(() => {})
-                }
-              }
-            }
-          } else if (legacyMatches.length > 0) {
-            // Scegli la cartella legacy canonica e rinominala in "AppRicordami"
-            canonicalId = await this.pickCanonicalAndCleanupDuplicates(
-              legacyMatches,
+          if (files.length > 0) {
+            const canonicalId = await this.pickCanonicalAndCleanupDuplicates(
+              files,
               this.cachedFolderId
             )
             if (canonicalId) {
-              await this.fetchWithAuth(
-                `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(canonicalId)}`,
-                {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    name: folderName,
-                    description: 'Cartella unica dati, note, attività e allegati di AppRicordami',
-                  }),
-                }
-              ).catch((err) => {
-                console.warn('[Google Drive] Rinomina cartella legacy fallita:', err)
-              })
-              this.clearSubfolderCaches()
+              this.cachedFolderId = canonicalId
+              this.verifiedRootFolderInSession = true
+              localStorage.setItem(STORAGE_KEYS.FOLDER_ID, canonicalId)
+              return canonicalId
             }
-          }
-
-          // Trasferisci tutto da eventuali vecchie cartelle "RicordaMi_Archivio" residue in "AppRicordami"
-          if (canonicalId && legacyMatches.length > 0) {
-            for (const leg of legacyMatches) {
-              if (leg.id === canonicalId) continue
-              await this.mergeDriveFolderContents(leg.id, canonicalId)
-              if (await this.isDriveFolderEmpty(leg.id)) {
-                await this.fetchWithAuth(`https://www.googleapis.com/drive/v3/files/${leg.id}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ trashed: true }),
-                }).catch(() => {})
-              }
-            }
-            this.clearSubfolderCaches()
-          }
-
-          if (canonicalId) {
-            if (this.cachedFolderId && this.cachedFolderId !== canonicalId) {
-              this.clearSubfolderCaches()
-            }
-            this.cachedFolderId = canonicalId
-            this.verifiedRootFolderInSession = true
-            localStorage.setItem(STORAGE_KEYS.FOLDER_ID, canonicalId)
-            return canonicalId
           }
         }
 
-        // Nessuna cartella trovata: crea "AppRicordami" nella root di Google Drive
+        // Crea la cartella unica "AppRicordami" nella root del Google Drive personale
         const createRes = await this.fetchWithAuth('https://www.googleapis.com/drive/v3/files', {
           method: 'POST',
           headers: {
@@ -1791,7 +1594,6 @@ class GoogleClientSide {
         if (createRes.ok) {
           const created = await createRes.json()
           if (created.id) {
-            this.clearSubfolderCaches()
             this.cachedFolderId = created.id
             this.verifiedRootFolderInSession = true
             localStorage.setItem(STORAGE_KEYS.FOLDER_ID, created.id)
@@ -1813,7 +1615,7 @@ class GoogleClientSide {
   }
 
   private parseDriveAttachmentCategories(appProperties?: Record<string, string>): string[] {
-    const rawProp = appProperties?.ricordami_categories || appProperties?.memotralci_categories
+    const rawProp = appProperties?.ricordami_categories
     if (!rawProp) return []
     try {
       const parsed = JSON.parse(rawProp)
