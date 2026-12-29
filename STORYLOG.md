@@ -7,6 +7,13 @@
 
 ---
 
+## [v2.1.2] — 29 Dicembre 2026
+### Fix Lettura AI Gemini OCR (Thinking Parts, Fallback Rete & MIME)
+- **Estrazione JSON/testo sicura (`extractResponseText`):** ignora le parti `thought` dei modelli Gemini 2.5+ e legge correttamente la risposta effettiva.
+- **Fallback robusto:** esteso il fallback modelli OCR anche a errori di rete e HTTP `500/502/503/504`, deduzione MIME da estensione file, gestione `blockReason` e reset cache modelli al cambio chiave.
+
+---
+
 ## [v2.1.1] — 29 Dicembre 2026
 ### Scanner Fotocamera In-App per Tablet, Smartphone e PC
 - **Fotocamera in Diretta (`CameraScannerModal`):** premendo **Scansiona** si apre la fotocamera posteriore via WebRTC (`getUserMedia`) con cornice guida e pulsante cambia fotocamera, risolvendo l'apertura del file explorer sui tablet.

@@ -71,6 +71,18 @@ async function resolveAvailableModels(apiKey: string): Promise<string[]> {
   return FALLBACK_MODELS
 }
 
+function extractResponseText(data: any): string {
+  const parts: any[] = Array.isArray(data?.candidates?.[0]?.content?.parts)
+    ? data.candidates[0].content.parts
+    : []
+  const nonThought = parts.filter((p) => !p?.thought && typeof p?.text === 'string')
+  if (nonThought.length > 0) {
+    return nonThought.map((p) => p.text).join('\n').trim()
+  }
+  const anyText = parts.filter((p) => typeof p?.text === 'string')
+  return anyText.map((p) => p.text).join('\n').trim()
+}
+
 function parseJsonSafe(rawText: string): any | null {
   if (!rawText) return null
   const stripped = rawText
@@ -145,6 +157,7 @@ export const geminiService = {
       } else {
         localStorage.removeItem(GEMINI_KEY_STORAGE)
       }
+      cachedModelsForKey = null
     } catch {}
   },
 
@@ -271,18 +284,17 @@ Regole:
       }
 
       const data = await res.json()
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || ''
-      try {
-        const parsed = JSON.parse(rawText)
+      const rawText = extractResponseText(data)
+      const parsed = parseJsonSafe(rawText)
+      if (parsed && typeof parsed === 'object') {
         return {
           reply: typeof parsed.reply === 'string' ? parsed.reply : 'Fatto!',
           actions: Array.isArray(parsed.actions) ? parsed.actions : [],
         }
-      } catch {
-        return {
-          reply: rawText || 'Risposta ricevuta da Gemini.',
-          actions: [],
-        }
+      }
+      return {
+        reply: rawText || 'Risposta ricevuta da Gemini.',
+        actions: [],
       }
     }
 
@@ -313,7 +325,15 @@ Regole:
       file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
 
     let payloadBlob: Blob = file
-    let mime = isPdf ? 'application/pdf' : file.type || 'image/jpeg'
+    const lowerName = file.name.toLowerCase()
+    let mime = isPdf
+      ? 'application/pdf'
+      : file.type ||
+        (lowerName.endsWith('.png')
+          ? 'image/png'
+          : lowerName.endsWith('.webp')
+            ? 'image/webp'
+            : 'image/jpeg')
 
     // Per le immagini (soprattutto foto da fotocamera mobile da 4-12 MB),
     // ridimensioniamo a max 1600px JPEG q=0.82 (~200-400 KB) per lettura OCR rapida e affidabile.
@@ -350,30 +370,46 @@ Regole:
 
     for (const model of models) {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                { text: prompt },
-                { inlineData: { mimeType: mime, data: base64 } },
-              ],
+      let res: Response
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  { text: prompt },
+                  { inlineData: { mimeType: mime, data: base64 } },
+                ],
+              },
+            ],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.1,
             },
-          ],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.1,
-          },
-        }),
-      })
+          }),
+        })
+      } catch (netErr: any) {
+        lastErr = netErr?.message || `Errore di rete verso ${model}`
+        console.warn('[Gemini OCR] Errore di rete:', model, netErr)
+        continue
+      }
 
-      if (res.status === 404 || res.status === 400 || res.status === 429) {
+      if (
+        res.status === 404 ||
+        res.status === 400 ||
+        res.status === 429 ||
+        res.status === 500 ||
+        res.status === 502 ||
+        res.status === 503 ||
+        res.status === 504
+      ) {
         const errData = await res.json().catch(() => ({}))
         const msg = errData?.error?.message || `Modello ${model} non disponibile (${res.status})`
-        lastErr = msg
+        lastErr = `${model}: ${msg}`
+        console.warn('[Gemini OCR] Fallback modello:', lastErr)
         // Se la chiave API è invalida, fermati subito con un messaggio chiaro
         if (msg.toLowerCase().includes('api key')) {
           throw new Error('Gemini API Key non valida. Verifica la chiave nell\'assistente Gemini AI.')
@@ -386,9 +422,15 @@ Regole:
       }
 
       const data = await res.json()
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || ''
+      const blockReason = data?.promptFeedback?.blockReason
+      if (blockReason) {
+        lastErr = `Contenuto bloccato da ${model} (${blockReason}).`
+        continue
+      }
+      const rawText = extractResponseText(data)
       const parsed = parseJsonSafe(rawText)
       if (!parsed || typeof parsed !== 'object') {
+        console.warn('[Gemini OCR] Risposta non JSON da', model, rawText.slice(0, 200))
         lastErr = `Risposta non valida dal modello ${model}.`
         continue
       }

@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.1.1'
+export const APP_VERSION = 'v2.1.2'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.1.1',
+  version: '2.1.2',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.1.2',
+    date: '29/12/2026',
+    title: 'Fix Lettura AI Gemini OCR (Thinking Parts, Fallback Rete & MIME)',
+    type: 'patch',
+    changes: [
+      'Aggiunto extractResponseText per ignorare i blocchi thought dei modelli Gemini 2.5+ ed estrarre sempre il JSON/testo effettivo.',
+      'Esteso il fallback automatico dei modelli OCR anche a errori di rete e HTTP 500/502/503/504, con deduzione MIME da estensione file e reset cache modelli al cambio chiave.',
+    ],
+  },
   {
     version: '2.1.1',
     date: '29/12/2026',
