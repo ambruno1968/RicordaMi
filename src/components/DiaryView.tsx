@@ -21,6 +21,7 @@ import type { AppCalendarEvent } from '../types/event.ts'
 import type { AppTaskItem } from '../types/task.ts'
 import type { AppNoteItem } from '../types/note.ts'
 import type { UploadedAttachment } from '../types/attachment.ts'
+import { formatDocId } from '../types/attachment.ts'
 import { categoryService, type AppCategoryItem, normalizeCategories } from '../services/categoryService.ts'
 import { format, addDays, subDays, formatDateSafe, formatTimeSafe, isToday } from '../utils/date.ts'
 
@@ -711,9 +712,16 @@ export const DiaryView: React.FC<DiaryViewProps> = ({
                         <Paperclip className="w-4 h-4" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                          {att.title || att.name}
-                        </p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {formatDocId(att.docNumber) && (
+                            <span className="inline-flex items-center text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-violet-100 text-violet-900 border border-violet-300 dark:bg-violet-950/70 dark:text-violet-200 dark:border-violet-700 font-mono shrink-0">
+                              {formatDocId(att.docNumber)}
+                            </span>
+                          )}
+                          <p className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                            {att.title || att.name}
+                          </p>
+                        </div>
                         {att.note && (
                           <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1 mt-0.5">
                             {att.note}

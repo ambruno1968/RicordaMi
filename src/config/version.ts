@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v1.12.0'
+export const APP_VERSION = 'v1.12.1'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '1.12.0',
+  version: '1.12.1',
   releaseDate: '29 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '1.12.1',
+    date: '29/12/2026',
+    title: 'Fix Cancellazione Categorie, Elenco Documenti Compatto & Anteprima Completa con ID',
+    type: 'patch',
+    changes: [
+      'Risolto il bug per cui le categorie cancellate riapparivano automaticamente dopo la sincronizzazione: deletedIds ora registra sia ID sia nome e syncFromUsedCategories lo rispetta sempre.',
+      'Ridisegnato l\'elenco Documenti in formato compatto a righe singole (icona, ID, titolo, tipologia, formato, data e azioni rapide).',
+      'Arricchita la finestra di anteprima documento con barra metadati completa (ID #001, Digitale/Cartaceo, tipologia, data, Google Drive/Locale e categorie) e aggiunto il badge ID anche nel Diario.',
+    ],
+  },
   {
     version: '1.12.0',
     date: '29/12/2026',

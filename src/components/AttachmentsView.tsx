@@ -13,7 +13,6 @@ import {
   Music,
   X,
   Pencil,
-  StickyNote,
   Check,
   SlidersHorizontal,
   ChevronUp,
@@ -29,7 +28,7 @@ import { documentTypeService } from '../services/documentTypeService.ts'
 import { CategoryPicker } from './CategoryPicker.tsx'
 import { DocumentTypePicker } from './DocumentTypePicker.tsx'
 import { NewDocumentModal, type NewDocumentSubmitPayload } from './NewDocumentModal.tsx'
-import { formatFileSize, getFileTypeCategory } from '../utils/file.ts'
+import { getFileTypeCategory } from '../utils/file.ts'
 import { formatDateSafe } from '../utils/date.ts'
 
 interface AttachmentsViewProps {
@@ -436,12 +435,10 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="flex flex-col divide-y divide-slate-200/70 dark:divide-slate-800/80 rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/85 dark:border-slate-800 overflow-hidden shadow-xs">
           {filteredAttachments.map((att) => {
             const cat = getFileTypeCategory(att.mimeType, att.name)
-            const attCategories = normalizeAttCategories(att)
             const hasCustomTitle = Boolean(att.title && att.title.trim())
-            const hasNote = Boolean(att.note && att.note.trim())
             const isPaper = att.storageFormat === 'cartaceo'
             const hasActualFile = att.hasFile !== false
             const formattedId = formatDocId(att.docNumber)
@@ -450,170 +447,116 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
               <div
                 key={att.id}
                 onClick={() => (hasActualFile ? onPreviewAttachment(att) : openEditModal(att))}
-                className="group relative p-5 rounded-3xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/85 dark:border-slate-800 hover:border-purple-300 shadow-xs hover:shadow-lg transition cursor-pointer flex flex-col justify-between space-y-3"
+                className="group flex items-center gap-2.5 px-3 py-2 hover:bg-purple-50/70 dark:hover:bg-slate-800/70 transition cursor-pointer"
               >
-                <div className="space-y-3">
-                  <div className="flex items-start space-x-3.5">
-                    <div
-                      className={`p-3 rounded-2xl shrink-0 ${
-                        !hasActualFile
-                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                          : cat === 'image'
-                            ? 'bg-[#e6edfe] text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
-                            : cat === 'pdf'
-                              ? 'bg-[#fde8ee] text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                              : cat === 'audio'
-                                ? 'bg-[#e4f7ee] text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                                : 'bg-[#f1e9fe] text-purple-800 dark:bg-purple-950/60 dark:text-purple-300'
-                      }`}
-                    >
-                      {!hasActualFile ? (
-                        <Archive className="w-6 h-6" />
-                      ) : (
-                        <>
-                          {cat === 'image' && <ImageIcon className="w-6 h-6" />}
-                          {cat === 'pdf' && <FileText className="w-6 h-6" />}
-                          {cat === 'audio' && <Music className="w-6 h-6" />}
-                          {cat !== 'image' && cat !== 'pdf' && cat !== 'audio' && (
-                            <File className="w-6 h-6" />
-                          )}
-                        </>
+                {/* Icona compatta */}
+                <div
+                  className={`p-1.5 rounded-lg shrink-0 ${
+                    !hasActualFile
+                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      : cat === 'image'
+                        ? 'bg-[#e6edfe] text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                        : cat === 'pdf'
+                          ? 'bg-[#fde8ee] text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                          : cat === 'audio'
+                            ? 'bg-[#e4f7ee] text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'bg-[#f1e9fe] text-purple-800 dark:bg-purple-950/60 dark:text-purple-300'
+                  }`}
+                >
+                  {!hasActualFile ? (
+                    <Archive className="w-4 h-4" />
+                  ) : (
+                    <>
+                      {cat === 'image' && <ImageIcon className="w-4 h-4" />}
+                      {cat === 'pdf' && <FileText className="w-4 h-4" />}
+                      {cat === 'audio' && <Music className="w-4 h-4" />}
+                      {cat !== 'image' && cat !== 'pdf' && cat !== 'audio' && (
+                        <File className="w-4 h-4" />
                       )}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center flex-wrap gap-1.5 mb-1">
-                        {formattedId && (
-                          <span className="inline-flex items-center text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-violet-100 text-violet-900 border border-violet-300 dark:bg-violet-950/70 dark:text-violet-200 dark:border-violet-700 font-mono">
-                            {formattedId}
-                          </span>
-                        )}
-                        <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md border ${
-                            isPaper
-                              ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700'
-                              : 'bg-sky-50 text-sky-900 border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800'
-                          }`}
-                        >
-                          {isPaper ? (
-                            <>
-                              <Archive className="w-3 h-3" />
-                              <span>Cartaceo</span>
-                            </>
-                          ) : (
-                            <>
-                              <Monitor className="w-3 h-3" />
-                              <span>Digitale</span>
-                            </>
-                          )}
-                        </span>
-                      </div>
-
-                      <h4
-                        className="text-base font-extrabold text-slate-900 dark:text-white break-words line-clamp-2 group-hover:text-purple-800 dark:group-hover:text-purple-300 transition"
-                        title={att.title || att.name}
-                      >
-                        {hasCustomTitle ? att.title : att.name}
-                      </h4>
-                      {hasCustomTitle && hasActualFile && (
-                        <p
-                          className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5"
-                          title={att.name}
-                        >
-                          📄 {att.name}
-                        </p>
-                      )}
-                      <p className="text-xs text-slate-500 mt-0.5 font-medium">
-                        {hasActualFile ? `${formatFileSize(att.size)} • ` : 'Solo scheda • '}
-                        📅 {formatDateSafe(att.date || att.createdTime)}
-                      </p>
-
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        {att.docType && (
-                          <span className="inline-block text-xs font-bold px-2 py-0.5 rounded-lg border bg-purple-50 text-purple-900 border-purple-200 dark:bg-purple-950/50 dark:text-purple-200 dark:border-purple-800">
-                            {att.docType}
-                          </span>
-                        )}
-
-                        <span
-                          className={`inline-block text-xs font-bold px-2 py-0.5 rounded-lg border ${
-                            att.isLocal
-                              ? 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
-                              : 'bg-[#e5f7ee] text-emerald-900 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-800'
-                          }`}
-                        >
-                          {att.isLocal ? 'Locale' : 'Google Drive'}
-                        </span>
-
-                        {attCategories.map((cId) => {
-                          const style = categoryService.getCategoryStyle(cId)
-                          return (
-                            <span
-                              key={cId}
-                              className={`inline-flex items-center space-x-1 text-xs font-bold px-2 py-0.5 rounded-lg border ${style.badge}`}
-                            >
-                              <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
-                              <span>{style.label}</span>
-                            </span>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Box Nota Allegato (se presente) */}
-                  {hasNote && (
-                    <div className="p-3 rounded-2xl bg-[#fff9db]/90 dark:bg-amber-950/35 border border-[#f5dfa3] dark:border-amber-800/60 text-slate-800 dark:text-amber-100 text-sm leading-relaxed whitespace-pre-line line-clamp-3 flex items-start space-x-2">
-                      <StickyNote className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
-                      <span className="flex-1 break-words">{att.note}</span>
-                    </div>
+                    </>
                   )}
                 </div>
 
-                {/* Card Actions */}
-                <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/80 text-xs sm:text-sm gap-2">
-                  <span className="font-bold text-purple-700 dark:text-purple-300 group-hover:underline truncate">
-                    {hasActualFile ? 'Apri anteprima' : 'Modifica scheda'}
+                {/* ID sequenziale */}
+                {formattedId && (
+                  <span className="inline-flex items-center text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-violet-100 text-violet-900 border border-violet-300 dark:bg-violet-950/70 dark:text-violet-200 dark:border-violet-700 font-mono shrink-0">
+                    {formattedId}
                   </span>
+                )}
 
-                  <div
-                    className="flex items-center space-x-1 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
+                {/* Titolo (singola riga) */}
+                <span
+                  className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate min-w-0 flex-1 group-hover:text-purple-800 dark:group-hover:text-purple-300 transition"
+                  title={att.title || att.name}
+                >
+                  {hasCustomTitle ? att.title : att.name}
+                </span>
+
+                {/* Tipologia (nascosta su schermi molto stretti) */}
+                {att.docType && (
+                  <span className="hidden md:inline-block text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-900 border-purple-200 dark:bg-purple-950/50 dark:text-purple-200 dark:border-purple-800 shrink-0 max-w-[140px] truncate">
+                    {att.docType}
+                  </span>
+                )}
+
+                {/* Formato compatto Digitale / Cartaceo */}
+                <span
+                  className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${
+                    isPaper
+                      ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700'
+                      : 'bg-sky-50 text-sky-900 border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800'
+                  }`}
+                  title={isPaper ? 'Cartaceo' : 'Digitale'}
+                >
+                  {isPaper ? (
+                    <Archive className="w-3 h-3" />
+                  ) : (
+                    <Monitor className="w-3 h-3" />
+                  )}
+                  <span className="hidden lg:inline">{isPaper ? 'Cartaceo' : 'Digitale'}</span>
+                </span>
+
+                {/* Data */}
+                <span className="hidden sm:inline text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
+                  {formatDateSafe(att.date || att.createdTime)}
+                </span>
+
+                {/* Azioni rapide */}
+                <div
+                  className="flex items-center gap-0.5 shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(att)}
+                    className="p-1.5 text-slate-500 hover:text-purple-700 hover:bg-purple-100/80 dark:text-slate-400 dark:hover:text-purple-300 dark:hover:bg-slate-700/80 rounded-lg transition cursor-pointer"
+                    title="Modifica ID, Titolo, Tipologia, Formato, Nota e Categorie"
                   >
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(att)}
-                      className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-[#f3edfe] hover:bg-[#e7dcfa] dark:bg-slate-800 dark:hover:bg-slate-700 border border-purple-200 dark:border-slate-700 rounded-xl transition cursor-pointer"
-                      title="Modifica ID, Titolo, Tipologia, Formato, Nota e Categorie"
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  {att.webViewLink && hasActualFile && (
+                    <a
+                      href={att.webViewLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="hidden sm:inline-flex p-1.5 text-slate-400 hover:text-purple-700 hover:bg-slate-100 dark:hover:bg-slate-700/80 rounded-lg transition"
+                      title="Apri su Google Drive"
                     >
-                      <Pencil className="w-3.5 h-3.5 text-purple-700 dark:text-purple-300" />
-                      <span>Dettagli</span>
-                    </button>
-
-                    {att.webViewLink && hasActualFile && (
-                      <a
-                        href={att.webViewLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="p-1.5 text-slate-500 hover:text-purple-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition"
-                        title="Apri su Google Drive"
-                      >
-                        <ExternalLink className="w-4 h-4" />
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (confirm(`Vuoi eliminare il documento "${att.title || att.name}"?`)) {
-                          onDeleteAttachment(att.id)
-                        }
-                      }}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl transition cursor-pointer"
-                      title="Elimina documento"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (confirm(`Vuoi eliminare il documento "${att.title || att.name}"?`)) {
+                        onDeleteAttachment(att.id)
+                      }
+                    }}
+                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition cursor-pointer"
+                    title="Elimina documento"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             )

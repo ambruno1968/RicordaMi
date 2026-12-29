@@ -136,7 +136,7 @@ class CategoryService {
       const raw = localStorage.getItem(STORAGE_KEY)
       if (raw) {
         const parsed = JSON.parse(raw)
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           loadedCats = parsed.filter((c) => c && typeof c.id === 'string' && typeof c.label === 'string')
         }
       }
@@ -152,7 +152,7 @@ class CategoryService {
       }
     } catch {}
 
-    if (loadedCats && loadedCats.length > 0) {
+    if (loadedCats !== null && (loadedCats.length > 0 || this.updatedAt > 0)) {
       this.categories = loadedCats
       // Se l'utente aveva già personalizzato le categorie in v1.2.4/v1.2.5 ma non aveva ancora il timestamp meta:
       if (this.updatedAt === 0 && !isSameAsDefaults(this.categories)) {
@@ -253,8 +253,13 @@ class CategoryService {
                   ? 1000
                   : 0
 
-            if (effectiveCloudUpdatedAt >= this.updatedAt) {
-              // Il file _categories.json su Drive è aggiornato o uguale: adotta esattamente il dataset del file
+            const cloudIsNewer =
+              this.updatedAt === 0
+                ? effectiveCloudUpdatedAt >= this.updatedAt
+                : effectiveCloudUpdatedAt > this.updatedAt
+
+            if (cloudIsNewer) {
+              // Il file _categories.json su Drive è più recente: adotta esattamente il dataset del file
               this.categories = [...validCloudCats]
               this.updatedAt = effectiveCloudUpdatedAt
               this.deletedIds = cloudPayload.deletedIds || []
@@ -374,19 +379,20 @@ class CategoryService {
   }
 
   public deleteCategory(id: string): boolean {
-    const prevLen = this.categories.length
+    const target = this.categories.find((c) => c.id === id)
+    if (!target) return false
     // Permette di eliminare qualsiasi categoria senza intaccare i task
     this.categories = this.categories.filter((c) => c.id !== id)
-    if (this.categories.length !== prevLen) {
-      if (!this.deletedIds.includes(id)) {
-        this.deletedIds.push(id)
+    const keysToMark = [target.id, target.label]
+    for (const key of keysToMark) {
+      if (key && !this.deletedIds.some((d) => d.toLowerCase() === key.toLowerCase())) {
+        this.deletedIds.push(key)
       }
-      this.explicitReset = false
-      this.updatedAt = Date.now()
-      this.save(true)
-      return true
     }
-    return false
+    this.explicitReset = false
+    this.updatedAt = Date.now()
+    this.save(true)
+    return true
   }
 
   public resetToDefaults(): AppCategoryItem[] {
@@ -400,7 +406,7 @@ class CategoryService {
 
   public syncFromUsedCategories(
     usedRawCategories: string[],
-    options?: { pruneUnused?: boolean }
+    options?: { pruneUnused?: boolean; includeDeleted?: boolean }
   ): { added: AppCategoryItem[]; removed: AppCategoryItem[] } {
     const cleanUsed = Array.from(
       new Set(
@@ -435,12 +441,18 @@ class CategoryService {
       return spaced
     }
 
+    const deletedLowerSet = new Set(this.deletedIds.map((d) => d.toLowerCase()))
+
     for (const raw of cleanUsed) {
       const lower = raw.toLowerCase()
       const exists = this.categories.some(
         (c) => c.id.toLowerCase() === lower || c.label.toLowerCase() === lower
       )
       if (!exists) {
+        // Non ricreare mai automaticamente una categoria cancellata dall'utente
+        if (!options?.includeDeleted && deletedLowerSet.has(lower)) {
+          continue
+        }
         const color = paletteKeys[(this.categories.length + added.length) % paletteKeys.length]
         const newCat: AppCategoryItem = {
           id: raw,
@@ -448,7 +460,10 @@ class CategoryService {
           color,
         }
         this.categories.push(newCat)
-        this.deletedIds = this.deletedIds.filter((d) => d.toLowerCase() !== lower)
+        if (options?.includeDeleted) {
+          this.deletedIds = this.deletedIds.filter((d) => d.toLowerCase() !== lower)
+          deletedLowerSet.delete(lower)
+        }
         added.push(newCat)
       }
     }

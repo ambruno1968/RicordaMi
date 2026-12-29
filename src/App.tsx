@@ -1388,7 +1388,10 @@ export function App() {
         initialTab={aboutInitialTab}
         categoryUsageCounts={categoryUsageCounts}
         onAlignCategories={() =>
-          categoryService.syncFromUsedCategories(collectUsedCategories(), { pruneUnused: true })
+          categoryService.syncFromUsedCategories(collectUsedCategories(), {
+            pruneUnused: true,
+            includeDeleted: true,
+          })
         }
         onOpenCategoryManager={() => setIsCategoryManagerOpen(true)}
       />

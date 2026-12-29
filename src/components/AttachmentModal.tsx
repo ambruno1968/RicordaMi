@@ -13,9 +13,15 @@ import {
   Pencil,
   StickyNote,
   Check,
+  Archive,
+  Monitor,
+  Calendar,
 } from 'lucide-react'
 import { localDB } from '../services/db.ts'
 import { googleClientSide } from '../services/googleClientSide.ts'
+import { categoryService } from '../services/categoryService.ts'
+import { formatDocId, type DocumentStorageFormat } from '../types/attachment.ts'
+import { formatDateSafe } from '../utils/date.ts'
 import {
   formatFileSize,
   getFileTypeCategory,
@@ -30,6 +36,10 @@ interface AttachmentModalProps {
     title?: string
     note?: string
     date?: string
+    createdTime?: string
+    docNumber?: number
+    docType?: string
+    storageFormat?: DocumentStorageFormat
     mimeType: string
     size: number
     url?: string
@@ -180,13 +190,22 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
                 category !== 'video' &&
                 category !== 'doc' && <File className="w-5 h-5" />}
             </div>
-            <div className="truncate">
-              <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate">
-                {attachment.title || attachment.name}
-              </h3>
+            <div className="min-w-0 truncate">
+              <div className="flex items-center gap-2 flex-wrap">
+                {formatDocId(attachment.docNumber) && (
+                  <span className="inline-flex items-center text-xs font-extrabold px-2 py-0.5 rounded-md bg-violet-100 text-violet-900 border border-violet-300 dark:bg-violet-950/70 dark:text-violet-200 dark:border-violet-700 font-mono shrink-0">
+                    {formatDocId(attachment.docNumber)}
+                  </span>
+                )}
+                <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate">
+                  {attachment.title || attachment.name}
+                </h3>
+              </div>
               <p className="text-xs text-slate-500 font-medium truncate">
                 {attachment.title ? `${attachment.name} • ` : ''}
                 {formatFileSize(attachment.size)} • {attachment.mimeType}
+                {attachment.docType ? ` • ${attachment.docType}` : ''}
+                {attachment.storageFormat === 'cartaceo' ? ' • Cartaceo' : ''}
               </p>
             </div>
           </div>
@@ -234,6 +253,67 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
               <X className="w-5 h-5" />
             </button>
           </div>
+        </div>
+
+        {/* Barra metadati completi (ID, Formato, Tipologia, Data, Origine, Categorie) */}
+        <div className="px-4 py-2 sm:px-6 bg-slate-50/90 dark:bg-slate-900/90 border-b border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center gap-1.5 text-xs shrink-0">
+          {formatDocId(attachment.docNumber) && (
+            <span className="inline-flex items-center font-extrabold px-2 py-0.5 rounded-md bg-violet-100 text-violet-900 border border-violet-300 dark:bg-violet-950/70 dark:text-violet-200 dark:border-violet-700 font-mono">
+              ID {formatDocId(attachment.docNumber)}
+            </span>
+          )}
+          <span
+            className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md border ${
+              attachment.storageFormat === 'cartaceo'
+                ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700'
+                : 'bg-sky-50 text-sky-900 border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800'
+            }`}
+          >
+            {attachment.storageFormat === 'cartaceo' ? (
+              <>
+                <Archive className="w-3 h-3" />
+                <span>Cartaceo</span>
+              </>
+            ) : (
+              <>
+                <Monitor className="w-3 h-3" />
+                <span>Digitale</span>
+              </>
+            )}
+          </span>
+          {attachment.docType && (
+            <span className="inline-block font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-900 border-purple-200 dark:bg-purple-950/50 dark:text-purple-200 dark:border-purple-800">
+              {attachment.docType}
+            </span>
+          )}
+          {(attachment.date || attachment.createdTime) && (
+            <span className="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-md border bg-white text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700">
+              <Calendar className="w-3 h-3 text-slate-400" />
+              <span>{formatDateSafe(attachment.date || attachment.createdTime)}</span>
+            </span>
+          )}
+          <span
+            className={`inline-block font-bold px-2 py-0.5 rounded-md border ${
+              attachment.isLocal
+                ? 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                : 'bg-[#e5f7ee] text-emerald-900 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-800'
+            }`}
+          >
+            {attachment.isLocal ? 'Locale' : 'Google Drive'}
+          </span>
+          {Array.isArray(attachment.categories) &&
+            attachment.categories.map((cId) => {
+              const style = categoryService.getCategoryStyle(cId)
+              return (
+                <span
+                  key={cId}
+                  className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md border ${style.badge}`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+                  <span>{style.label}</span>
+                </span>
+              )
+            })}
         </div>
 
         {/* Barra Titolo / Nota modificabile o consultabile sotto l'intestazione */}
