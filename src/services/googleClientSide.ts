@@ -2746,6 +2746,7 @@ class GoogleClientSide {
       localStorage.removeItem(STORAGE_KEYS.VOICE_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.NOTES_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.DIARY_FOLDER_ID)
+      localStorage.removeItem('ricordami_spese_folder_id')
     } catch {}
   }
 
@@ -3369,6 +3370,19 @@ class GoogleClientSide {
       console.warn('[Google Tasks] Errore syncGoogleTasks:', e)
       return { upserts: [], removedIds: [], scopeMissing: false }
     }
+  }
+  /** Helper autenticato generico per moduli isolati (es. Spese) */
+  public async driveFetch(url: string, init?: RequestInit): Promise<Response> {
+    return this.fetchWithAuth(url, init)
+  }
+
+  /** Risolve o crea una sottocartella dedicata dentro AppRicordami su Google Drive */
+  public async resolveAppSubfolderId(
+    folderName: string,
+    storageKey: string,
+    description: string
+  ): Promise<string> {
+    return this.resolveSubfolderId(folderName, storageKey, description)
   }
 }
 

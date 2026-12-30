@@ -7,6 +7,15 @@
 
 ---
 
+## [v2.2.0] — 30 Dicembre 2026
+### Nuova Sezione Isolata "Spese & Bilancio" (Solo Google Drive)
+- **Nuovo modulo indipendente `src/spese/`:** aggiunta la scheda **Spese** nel menù desktop e mobile (`grid-cols-7`) con code-splitting dedicato, senza interferire con le altre sezioni dell'app.
+- **Gestione Spese Fisse/Entrate & Utenze/Occasionali:** supporta voci fisse con frequenza (`mensile`, `bimestrale`, `trimestrale`, `quadrimestrale`, `semestrale`, `annuale`) e movimenti occasionali/bollette (Luce, Gas, Acqua, Internet/Telefonia, TARI, Condominio, ecc.).
+- **Medie Mensili & Grafici:** calcolo automatico della media mensile reale su `3 mesi`, `6 mesi`, `12 mesi`, `Anno` o `Tutto`, saldo medio, tasso di risparmio, accantonamento consigliato per fisse non mensili, grafico 12 mesi, riepilogo utenze e ripartizione per categoria.
+- **Archiviazione esclusiva su Google Drive:** tutti i dati e le preferenze sono salvati esclusivamente in `AppRicordami/Archivio_Spese/_spese_data.json` (nessun dato in locale), con esportazione/importazione JSON e CSV (Excel).
+
+---
+
 ## [v2.1.2] — 29 Dicembre 2026
 ### Fix Lettura AI Gemini OCR (Thinking Parts, Fallback Rete & MIME)
 - **Estrazione JSON/testo sicura (`extractResponseText`):** ignora le parti `thought` dei modelli Gemini 2.5+ e legge correttamente la risposta effettiva.

@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.1.2'
+export const APP_VERSION = 'v2.2.0'
 
 export interface AppCredits {
   appName: string
@@ -24,8 +24,8 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.1.2',
-  releaseDate: '29 Dicembre 2026',
+  version: '2.2.0',
+  releaseDate: '30 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
   description:
@@ -35,6 +35,18 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.2.0',
+    date: '30/12/2026',
+    title: 'Nuova Sezione "Spese & Bilancio" (Solo Google Drive)',
+    type: 'minor',
+    changes: [
+      'Aggiunta la scheda Spese in barra desktop e mobile con modulo completamente isolato in src/spese/ e lazy-loading dedicato.',
+      'Gestione di spese/entrate fisse periodiche (mensile, bimestrale, trimestrale, quadrimestrale, semestrale, annuale) e di bollette/utenze o movimenti occasionali.',
+      'Panoramica con media mensile reale (3m, 6m, 12m, Anno, Tutto), saldo medio, accantonamento per fisse non mensili, grafico 12 mesi, statistiche utenze e ripartizione per categoria.',
+      'Salvataggio esclusivo su Google Drive nella sottocartella dedicata AppRicordami/Archivio_Spese/_spese_data.json (nessun dato salvato in locale) con backup JSON/CSV.',
+    ],
+  },
   {
     version: '2.1.2',
     date: '29/12/2026',

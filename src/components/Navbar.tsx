@@ -20,10 +20,11 @@ import {
   Info,
   Home,
   DatabaseBackup,
+  Wallet,
 } from 'lucide-react'
 import type { GoogleStatus } from '../services/api.ts'
 
-export type NavView = 'today' | 'calendar' | 'tasks' | 'notes' | 'diary' | 'attachments'
+export type NavView = 'today' | 'calendar' | 'tasks' | 'notes' | 'diary' | 'attachments' | 'spese'
 
 interface NavbarProps {
   currentView: NavView
@@ -218,6 +219,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                   title={`${filesDueTodayCount} file in scadenza oggi`}
                 />
               )}
+            </button>
+
+            <button
+              onClick={() => onSelectView('spese')}
+              className={`flex items-center space-x-1.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs xl:text-sm font-bold whitespace-nowrap transition-all duration-150 cursor-pointer ${
+                currentView === 'spese'
+                  ? 'bg-gradient-to-r from-cyan-600 to-teal-500 text-white shadow-sm shadow-cyan-500/30 font-extrabold'
+                  : 'text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/90 dark:hover:bg-zinc-800'
+              }`}
+            >
+              <Wallet className={`w-4 h-4 shrink-0 ${currentView === 'spese' ? 'text-white' : 'text-cyan-600 dark:text-cyan-400'}`} />
+              <span>Spese</span>
             </button>
           </nav>
 
@@ -431,7 +444,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Mobile & Tablet Bottom Navigation Bar */}
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-black border-t border-slate-200 dark:border-zinc-800 safe-bottom safe-x shadow-lg">
-        <div className="grid grid-cols-6 py-1.5 px-0.5 gap-0.5">
+        <div className="grid grid-cols-7 py-1.5 px-0.5 gap-0.5">
           <button
             onClick={() => onSelectView('today')}
             className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[10px] font-bold transition ${
@@ -524,6 +537,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </div>
             <span>File</span>
+          </button>
+
+          <button
+            onClick={() => onSelectView('spese')}
+            className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[10px] font-bold transition ${
+              currentView === 'spese'
+                ? 'bg-cyan-600 text-white font-extrabold'
+                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
+            }`}
+          >
+            <Wallet className="w-4 h-4 mb-0.5" />
+            <span>Spese</span>
           </button>
         </div>
       </div>

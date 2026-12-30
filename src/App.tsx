@@ -46,6 +46,9 @@ const DiaryView = lazy(() =>
 const AttachmentsView = lazy(() =>
   import('./components/AttachmentsView.tsx').then((m) => ({ default: m.AttachmentsView }))
 )
+const SpeseView = lazy(() =>
+  import('./spese/index.ts').then((m) => ({ default: m.SpeseView }))
+)
 const GeminiAssistantModal = lazy(() =>
   import('./components/GeminiAssistantModal.tsx').then((m) => ({
     default: m.GeminiAssistantModal,
@@ -1332,6 +1335,15 @@ export function App() {
                   onUpdateAttachmentDetails={handleUpdateAttachmentDetails}
                   onPreviewAttachment={(att) => setPreviewAttachment(att)}
                   isGoogleDriveConfigured={googleStatus.isGoogleConfigured}
+                />
+              )}
+
+              {currentView === 'spese' && (
+                <SpeseView
+                  isGoogleConnected={
+                    googleStatus.isGoogleConfigured || googleClientSide.isConnected()
+                  }
+                  onOpenGoogleSettings={() => setIsGoogleSettingsOpen(true)}
                 />
               )}
             </Suspense>
