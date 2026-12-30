@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.3.0'
+export const APP_VERSION = 'v2.3.1'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.3.0',
+  version: '2.3.1',
   releaseDate: '30 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.3.1',
+    date: '30/12/2026',
+    title: 'Condivisione Agenda Semplificata (Solo Card Immagine)',
+    type: 'patch',
+    changes: [
+      'Rinominati i pulsanti "Seleziona per Calendario WS" e "Condividi Calendario WS" in "Condividi".',
+      'Semplificata la finestra di condivisione lasciando solo il pulsante blu "Condividi", che invia esclusivamente la card immagine PNG come allegato.',
+    ],
+  },
   {
     version: '2.3.0',
     date: '30/12/2026',

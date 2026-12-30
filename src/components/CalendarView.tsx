@@ -458,7 +458,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
                     >
                       <CheckSquare className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>{isAgendaSelectionMode ? 'Esci da selezione WS' : 'Seleziona per Calendario WS'}</span>
+                      <span>{isAgendaSelectionMode ? 'Esci da selezione' : 'Condividi'}</span>
                     </button>
                   )}
                 </div>
@@ -1152,7 +1152,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 className="flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold transition cursor-pointer"
               >
                 <CheckSquare className="w-3.5 h-3.5" />
-                <span>Seleziona per Calendario WS</span>
+                <span>Condividi</span>
               </button>
             )}
           </div>
@@ -1182,7 +1182,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold transition cursor-pointer"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
-                  <span>Condividi Calendario WS</span>
+                  <span>Condividi</span>
                 </button>
                 <button
                   type="button"
@@ -1403,7 +1403,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 flex items-center space-x-2 cursor-pointer"
                           >
                             <CheckSquare className="w-3.5 h-3.5 text-sky-600" />
-                            <span>{isSelected ? 'Deseleziona' : 'Seleziona per WS'}</span>
+                            <span>{isSelected ? 'Deseleziona' : 'Seleziona'}</span>
                           </button>
                         </div>
                       )}

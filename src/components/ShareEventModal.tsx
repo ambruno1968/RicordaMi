@@ -2,14 +2,9 @@ import React, { useState } from 'react'
 import {
   X,
   Share2,
-  MessageCircle,
-  Copy,
-  Check,
-  Image as ImageIcon,
   Calendar as CalendarIcon,
   Clock,
   MapPin,
-  Download,
 } from 'lucide-react'
 import appLogo from '../assets/logo-icon.png'
 import type { AppCalendarEvent } from '../types/event.ts'
@@ -32,7 +27,6 @@ export const ShareEventModal: React.FC<ShareEventModalProps> = ({
   selectedEvents,
   onClose,
 }) => {
-  const [copied, setCopied] = useState(false)
   const [isGeneratingImage, setIsGeneratingImage] = useState(false)
 
   const hasDayEvents = Boolean(dayEvents && dayEvents.length > 0)
@@ -52,161 +46,6 @@ export const ShareEventModal: React.FC<ShareEventModalProps> = ({
 
   function capitalizeFirst(str: string): string {
     return str ? str.charAt(0).toUpperCase() + str.slice(1) : ''
-  }
-
-  // Costruisce il testo elegante per WhatsApp / Telegram / Appunti
-  function buildFormattedText(): string {
-    if (event) {
-      const capitalizedDate = capitalizeFirst(formatDateSafe(event.start, 'EEEE d MMMM yyyy'))
-      const timeStr = getEventTimeLabel(event)
-
-      const cats = normalizeCategories(event)
-        .map((c) => categoryService.getCategoryStyle(c).label)
-        .join(', ')
-
-      const lines: string[] = [
-        `🗓️ *RICORDAMI • PROMEMORIA EVENTO*`,
-        `━━━━━━━━━━━━━━━━━━━━`,
-        `📅 *${capitalizedDate}*`,
-        `⏰ *Orario:* ${timeStr}`,
-      ]
-
-      if (cats) {
-        lines.push(`🏷️ *Categoria:* ${cats}`)
-      }
-
-      lines.push(``)
-      lines.push(`📌 *${event.title.toUpperCase()}*`)
-
-      if (event.description && event.description.trim()) {
-        lines.push(`📝 ${event.description.trim()}`)
-      }
-
-      if (event.location && event.location.trim()) {
-        lines.push(`📍 *Luogo:* ${event.location.trim()}`)
-      }
-
-      lines.push(`━━━━━━━━━━━━━━━━━━━━`)
-      lines.push(`_${APP_CREDITS.organization}_`)
-
-      return lines.join('\n')
-    }
-
-    if (isMultiCalendar) {
-      const firstDateStr = capitalizeFirst(formatDateSafe(sortedSelected[0].start, 'd MMM yyyy'))
-      const lastDateStr = capitalizeFirst(
-        formatDateSafe(sortedSelected[sortedSelected.length - 1].start, 'd MMM yyyy')
-      )
-      const rangeHeader =
-        firstDateStr === lastDateStr
-          ? `📅 *${capitalizeFirst(formatDateSafe(sortedSelected[0].start, 'EEEE d MMMM yyyy'))}*`
-          : `🗓️ *Dal ${firstDateStr} al ${lastDateStr}* (${sortedSelected.length} appuntamenti)`
-
-      const lines: string[] = [
-        `🗓️ *RICORDAMI • CALENDARIO EVENTI*`,
-        rangeHeader,
-        `━━━━━━━━━━━━━━━━━━━━`,
-      ]
-
-      const groups = new Map<string, AppCalendarEvent[]>()
-      for (const evt of sortedSelected) {
-        const dayKey = formatDateSafe(evt.start, 'yyyy-MM-dd') || evt.start.slice(0, 10)
-        const existing = groups.get(dayKey) || []
-        existing.push(evt)
-        groups.set(dayKey, existing)
-      }
-
-      for (const [, groupEvents] of groups) {
-        const dayTitle = capitalizeFirst(formatDateSafe(groupEvents[0].start, 'EEEE d MMMM yyyy'))
-        lines.push(``)
-        lines.push(`📆 *${dayTitle.toUpperCase()}*`)
-
-        for (const evt of groupEvents) {
-          const timeStr = getEventTimeLabel(evt)
-          const startDay = formatDateSafe(evt.start, 'yyyy-MM-dd')
-          const endDay = formatDateSafe(evt.end || evt.start, 'yyyy-MM-dd')
-          const multiDaySuffix =
-            endDay > startDay ? ` _(fino al ${formatDateSafe(evt.end, 'd MMM')})_` : ''
-          const cats = normalizeCategories(evt)
-            .map((c) => categoryService.getCategoryStyle(c).label)
-            .join(', ')
-
-          lines.push(
-            `• ⏰ *${timeStr}* — *${evt.title}*${multiDaySuffix}${cats ? ` _(${cats})_` : ''}`
-          )
-          if (evt.description && evt.description.trim()) {
-            lines.push(`   📝 ${evt.description.trim()}`)
-          }
-          if (evt.location && evt.location.trim()) {
-            lines.push(`   📍 ${evt.location.trim()}`)
-          }
-        }
-      }
-
-      lines.push(``)
-      lines.push(`━━━━━━━━━━━━━━━━━━━━`)
-      lines.push(`_${APP_CREDITS.organization}_`)
-
-      return lines.join('\n')
-    }
-
-    // Condivisione intera giornata
-    const targetDate = dayDate || new Date()
-    const capitalizedDate = capitalizeFirst(format(targetDate, 'EEEE d MMMM yyyy', { locale: it }))
-
-    const lines: string[] = [
-      `🗓️ *RICORDAMI • PROGRAMMA DEL GIORNO*`,
-      `📅 *${capitalizedDate}*`,
-      `━━━━━━━━━━━━━━━━━━━━`,
-    ]
-
-    const sorted = [...(dayEvents || [])].sort((a, b) => a.start.localeCompare(b.start))
-    sorted.forEach((evt, idx) => {
-      const timeStr = getEventTimeLabel(evt)
-      const cats = normalizeCategories(evt)
-        .map((c) => categoryService.getCategoryStyle(c).label)
-        .join(', ')
-
-      lines.push(``)
-      lines.push(`${idx + 1}. ⏰ *${timeStr}* — *${evt.title}*${cats ? ` _(${cats})_` : ''}`)
-      if (evt.description && evt.description.trim()) {
-        lines.push(`   📝 ${evt.description.trim()}`)
-      }
-      if (evt.location && evt.location.trim()) {
-        lines.push(`   📍 ${evt.location.trim()}`)
-      }
-    })
-
-    lines.push(``)
-    lines.push(`━━━━━━━━━━━━━━━━━━━━`)
-    lines.push(`_${APP_CREDITS.organization}_`)
-
-    return lines.join('\n')
-  }
-
-  const formattedText = buildFormattedText()
-
-  function handleWhatsAppShare() {
-    const encoded = encodeURIComponent(formattedText)
-    window.open(`https://api.whatsapp.com/send?text=${encoded}`, '_blank', 'noopener,noreferrer')
-  }
-
-  async function handleCopyText() {
-    try {
-      await navigator.clipboard.writeText(formattedText)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2500)
-    } catch {
-      // Fallback
-      const ta = document.createElement('textarea')
-      ta.value = formattedText
-      document.body.appendChild(ta)
-      ta.select()
-      document.execCommand('copy')
-      ta.remove()
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2500)
-    }
   }
 
   // Genera locandina PNG elegante con Logo, Data e Testo dell'evento su Canvas
@@ -436,66 +275,24 @@ export const ShareEventModal: React.FC<ShareEventModalProps> = ({
     setIsGeneratingImage(true)
     try {
       const blob = await generateEventCardBlob()
+      if (!blob) return
+
       const fileName = event
         ? `evento_${event.title.replace(/[^a-z0-9]/gi, '_').toLowerCase().slice(0, 25)}.png`
         : isMultiCalendar
           ? `calendario_ricordami_${format(new Date(), 'yyyy-MM-dd')}.png`
           : `programma_${format(dayDate || new Date(), 'yyyy-MM-dd')}.png`
 
-      const shareTitle = event
-        ? event.title
-        : isMultiCalendar
-          ? 'Calendario RicordaMi'
-          : 'Programma RicordaMi'
-
-      if (blob && navigator.share) {
-        const file = new File([blob], fileName, { type: 'image/png' })
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            title: shareTitle,
-            text: formattedText,
-            files: [file],
-          })
-          return
-        }
+      const file = new File([blob], fileName, { type: 'image/png' })
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        // Invia esclusivamente l'immagine allegata della card (nessun testo extra)
         await navigator.share({
-          title: shareTitle,
-          text: formattedText,
+          files: [file],
         })
         return
       }
 
-      // Fallback su desktop se Web Share file non è supportato: scarica la locandina PNG e apre WhatsApp
-      if (blob) {
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = fileName
-        document.body.appendChild(a)
-        a.click()
-        a.remove()
-        URL.revokeObjectURL(url)
-      }
-      handleWhatsAppShare()
-    } catch (err: any) {
-      if (err?.name !== 'AbortError') {
-        handleWhatsAppShare()
-      }
-    } finally {
-      setIsGeneratingImage(false)
-    }
-  }
-
-  async function handleDownloadCardImage() {
-    setIsGeneratingImage(true)
-    try {
-      const blob = await generateEventCardBlob()
-      if (!blob) return
-      const fileName = event
-        ? `ricordami_${event.title.replace(/[^a-z0-9]/gi, '_').toLowerCase().slice(0, 25)}.png`
-        : isMultiCalendar
-          ? `ricordami_calendario_${format(new Date(), 'yyyy-MM-dd')}.png`
-          : `ricordami_${format(dayDate || new Date(), 'yyyy-MM-dd')}.png`
+      // Fallback su desktop se la condivisione diretta file non è supportata
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -504,6 +301,10 @@ export const ShareEventModal: React.FC<ShareEventModalProps> = ({
       a.click()
       a.remove()
       URL.revokeObjectURL(url)
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        console.warn('[ShareEventModal] Errore condivisione card:', err)
+      }
     } finally {
       setIsGeneratingImage(false)
     }
@@ -678,64 +479,17 @@ export const ShareEventModal: React.FC<ShareEventModalProps> = ({
             )}
           </div>
 
-          {/* Pulsanti Azione Condivisione */}
-          <div className="space-y-2.5 pt-1">
-            {/* 1. Invia su WhatsApp (Testo formattato) */}
-            <button
-              type="button"
-              onClick={handleWhatsAppShare}
-              className="w-full flex items-center justify-center space-x-2.5 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white font-black text-xs sm:text-sm shadow-lg shadow-emerald-600/25 transition cursor-pointer"
-            >
-              <MessageCircle className="w-5 h-5" />
-              <span>Invia su WhatsApp (Messaggio Formattato)</span>
-            </button>
-
-            {/* 2. Condividi Locandina con Logo + Testo (Web Share / Immagine) */}
+          {/* Pulsante unico di condivisione card immagine */}
+          <div className="pt-1">
             <button
               type="button"
               onClick={handleShareWithCardImage}
               disabled={isGeneratingImage}
-              className="w-full flex items-center justify-center space-x-2.5 py-3 px-5 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-700 hover:from-indigo-700 hover:to-purple-700 text-white font-black text-xs sm:text-sm shadow-md shadow-indigo-500/20 transition cursor-pointer disabled:opacity-60"
+              className="w-full flex items-center justify-center space-x-2.5 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-700 hover:from-indigo-700 hover:to-purple-700 text-white font-black text-sm shadow-md shadow-indigo-500/20 transition cursor-pointer disabled:opacity-60"
             >
               <Share2 className="w-4 h-4" />
-              <span>
-                {isGeneratingImage
-                  ? 'Generazione locandina con logo...'
-                  : 'Condividi Card con Logo (WhatsApp / App)'}
-              </span>
+              <span>{isGeneratingImage ? 'Generazione card...' : 'Condividi'}</span>
             </button>
-
-            {/* 3. Azioni secondarie: Scarica Immagine con Logo & Copia Testo */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={handleDownloadCardImage}
-                disabled={isGeneratingImage}
-                className="flex items-center justify-center space-x-1.5 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
-              >
-                <ImageIcon className="w-4 h-4 text-teal-600" />
-                <Download className="w-3.5 h-3.5" />
-                <span>Scarica Card PNG</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCopyText}
-                className="flex items-center justify-center space-x-1.5 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
-              >
-                {copied ? (
-                  <>
-                    <Check className="w-4 h-4 text-emerald-600" />
-                    <span className="text-emerald-600 dark:text-emerald-400">Testo Copiato!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4 text-indigo-600" />
-                    <span>Copia Testo</span>
-                  </>
-                )}
-              </button>
-            </div>
           </div>
         </div>
       </div>

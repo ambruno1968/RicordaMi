@@ -7,6 +7,13 @@
 
 ---
 
+## [v2.3.1] — 30 Dicembre 2026
+### Condivisione Agenda Semplificata (Solo Card Immagine)
+- **Pulsanti rinominati:** `"Seleziona per Calendario WS"` e `"Condividi Calendario WS"` rinominati in `"Condividi"` in `CalendarView` (e `"Seleziona"` / `"Esci da selezione"` nei menù).
+- **Finestra di condivisione (`ShareEventModal`):** lasciato esclusivamente il pulsante blu rinominato `"Condividi"`, che invia unicamente la **card immagine PNG** allegata (senza testo aggiuntivo), con download diretto come fallback sui browser desktop.
+
+---
+
 ## [v2.3.0] — 30 Dicembre 2026
 ### Spese: Export Excel (.xlsx), Bollette Uniche Multiselezione, Situazione Puntuale & Cambio Anno Automatico
 - **Esportazione solo Excel (`.xlsx`):** rimosso CSV e aggiunta generazione nativa multi-foglio (`Riepilogo`, `Fisse e Ricorrenti`, `Utenze e Occasionali`) tramite `write-excel-file/browser` con valuta `€`, date `dd/mm/yyyy` e totali.
