@@ -7,6 +7,13 @@
 
 ---
 
+## [v2.3.5] — 30 Dicembre 2026
+### Fix Duplicati `_settings.json` in `Archivio_Allegati`
+- **Filtro file di sistema allineato:** aggiunti `_settings.json` e `_spese_data.json` a `isSystemOrIgnoredDriveFile()` in `googleClientSide.ts` (e `_spese_data.json` a `isRealAttachment()` in `api.ts`), impedendo a `reorganizeDriveFolders()` di spostare `_settings.json` dentro `Archivio_Allegati` e farne creare una nuova copia a ogni sessione.
+- **Pulizia automatica sicura:** in `reorganizeDriveFolders()` aggiunta rimozione paginata dei `_settings.json` finiti per errore in `Archivio_Allegati` (ripristina la copia più recente in `AppRicordami` se assente in radice, altrimenti sposta nel Cestino di Drive i duplicati).
+
+---
+
 ## [v2.3.4] — 30 Dicembre 2026
 ### Modifica Inline delle Annotazioni del Diario
 - **Pulsante modifica (`Pencil`) in `DiaryView`:** aggiunta la modifica inline di **titolo, descrizione, data, orario e categoria** su ogni annotazione manuale del Diario (con `Salva`, `Annulla` e tasto `Esc`), sincronizzata automaticamente con IndexedDB e Google Drive.

@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.3.4'
+export const APP_VERSION = 'v2.3.5'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.3.4',
+  version: '2.3.5',
   releaseDate: '30 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.3.5',
+    date: '30/12/2026',
+    title: 'Fix Duplicati _settings.json in Archivio_Allegati',
+    type: 'patch',
+    changes: [
+      'Aggiunti _settings.json e _spese_data.json al filtro dei file di sistema di Google Drive (isSystemOrIgnoredDriveFile) e _spese_data.json in isRealAttachment per impedire che _settings.json venga spostato in Archivio_Allegati e ricreato a ogni sessione.',
+      'Aggiunta pulizia automatica e sicura (paginata) in reorganizeDriveFolders: ripristina in AppRicordami la copia più recente se mancante in radice e sposta nel Cestino di Drive i duplicati rimasti in Archivio_Allegati.',
+    ],
+  },
   {
     version: '2.3.4',
     date: '30/12/2026',

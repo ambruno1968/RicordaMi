@@ -2160,6 +2160,8 @@ class GoogleClientSide {
       n === '_doc_types.json' ||
       n === '_notes.json' ||
       n === '_diary.json' ||
+      n === '_settings.json' ||
+      n === '_spese_data.json' ||
       n.includes('client secret') ||
       n.includes('service-account')
     ) {
@@ -2206,6 +2208,83 @@ class GoogleClientSide {
               )}`,
               { method: 'PATCH' }
             ).catch(() => {})
+          }
+        }
+
+        // Pulizia sicura dei _settings.json finiti per errore in Archivio_Allegati
+        if (attachmentsFolderId && attachmentsFolderId !== rootFolderId) {
+          const strayQuery = `'${attachmentsFolderId}' in parents and name = '_settings.json' and trashed = false`
+          const straySettings: Array<{ id: string }> = []
+          let pageToken = ''
+          let strayFetchOk = true
+          for (let page = 0; page < 20; page++) {
+            const strayRes = await this.fetchWithAuth(
+              `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+                strayQuery
+              )}&orderBy=modifiedTime%20desc&fields=nextPageToken,files(id)&pageSize=100${
+                pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
+              }`,
+              { cache: 'no-store' }
+            )
+            if (!strayRes.ok) {
+              strayFetchOk = false
+              break
+            }
+            const strayData = await strayRes.json()
+            if (Array.isArray(strayData.files)) {
+              for (const sf of strayData.files) {
+                if (sf?.id) straySettings.push(sf)
+              }
+            }
+            pageToken = strayData.nextPageToken || ''
+            if (!pageToken) break
+          }
+
+          if (strayFetchOk && straySettings.length > 0) {
+            const rootSettingsQuery = `'${rootFolderId}' in parents and name = '_settings.json' and trashed = false`
+            const rootSettingsRes = await this.fetchWithAuth(
+              `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+                rootSettingsQuery
+              )}&fields=files(id)&pageSize=5`,
+              { cache: 'no-store' }
+            )
+            if (rootSettingsRes.ok) {
+              const rootSettingsData = await rootSettingsRes.json()
+              const rootHasSettings =
+                Array.isArray(rootSettingsData.files) && rootSettingsData.files.length > 0
+
+              let startTrashIdx = 0
+              if (!rootHasSettings) {
+                const newestId = straySettings[0].id
+                const moveRes = await this.fetchWithAuth(
+                  `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+                    newestId
+                  )}?addParents=${encodeURIComponent(
+                    rootFolderId
+                  )}&removeParents=${encodeURIComponent(attachmentsFolderId)}`,
+                  { method: 'PATCH' }
+                ).catch(() => null)
+                if (!moveRes?.ok) {
+                  // Se non riusciamo a ripristinare l'unica copia in radice, non cestiniamo nulla
+                  startTrashIdx = straySettings.length
+                } else {
+                  startTrashIdx = 1
+                }
+              }
+
+              for (let i = startTrashIdx; i < straySettings.length; i++) {
+                await this.fetchWithAuth(
+                  `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+                    straySettings[i].id
+                  )}`,
+                  {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ trashed: true }),
+                  }
+                ).catch(() => {})
+              }
+            }
           }
         }
       } catch (e) {
