@@ -7,6 +7,13 @@
 
 ---
 
+## [v2.3.2] — 30 Dicembre 2026
+### Fix Media Mensile Bollette Plurimensili (Pro-Rata)
+- **Ripartizione automatica per mesi coperti:** le bollette con `billingPeriodMonths > 1` (es. bimestrali) vengono ripartite pro-rata sui mesi coperti nel calcolo delle medie, nella serie 12 mesi e nel riepilogo utenze (es. `434,96 €` su 2 mesi → `217,48 €/mese`), lasciando intatto l'importo effettivo pagato nel popup puntuale del mese.
+- **Anteprima chiara:** aggiunta la quota mensile equivalente sia nella modale di modifica utenza sia sotto l'importo in elenco `Utenze & Occasionali`.
+
+---
+
 ## [v2.3.1] — 30 Dicembre 2026
 ### Condivisione Agenda Semplificata (Solo Card Immagine)
 - **Pulsanti rinominati:** `"Seleziona per Calendario WS"` e `"Condividi Calendario WS"` rinominati in `"Condividi"` in `CalendarView` (e `"Seleziona"` / `"Esci da selezione"` nei menù).

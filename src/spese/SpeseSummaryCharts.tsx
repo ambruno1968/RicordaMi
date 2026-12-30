@@ -290,6 +290,7 @@ export const UtilitiesSummaryCard: React.FC<UtilitiesCardProps> = ({
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                 Totale: {formatCurrency(u.totalInWindow)}
+                {u.usesCoveredMonths ? ` · ${u.coveredMonths} mesi coperti` : ''}
               </p>
             </div>
           ))}

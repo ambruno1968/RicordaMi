@@ -7,7 +7,7 @@ import {
   getShortCategoryLabel,
   isUtilityCategory,
 } from './categories.ts'
-import { parseItalianAmount, todayIsoDate } from './calculations.ts'
+import { formatCurrency, parseItalianAmount, todayIsoDate } from './calculations.ts'
 
 interface OccasionalModalProps {
   entry: OccasionalEntry | null
@@ -402,12 +402,32 @@ export const OccasionalModal: React.FC<OccasionalModalProps> = ({
                   value={billingMonthsStr}
                   onChange={(e) => setBillingMonthsStr(e.target.value)}
                   placeholder="Mesi (es. 2)"
-                  title="Numero mesi coperti dalla bolletta (opzionale, informativo)"
+                  title="Numero mesi coperti dalla bolletta (usato per calcolare la media mensile effettiva)"
                   className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-cyan-500"
                 />
               )}
             </div>
           )}
+
+          {/* Anteprima media mensile per bolletta plurimensile */}
+          {type === 'expense' &&
+            isUtility &&
+            (() => {
+              const amt = parseItalianAmount(amountStr)
+              const m = Number(billingMonthsStr.trim())
+              if (!Number.isFinite(amt) || amt <= 0 || !Number.isInteger(m) || m < 2 || m > 24) {
+                return null
+              }
+              return (
+                <div className="px-3.5 py-2 rounded-xl bg-amber-50/80 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-800/70 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200 tabular-nums">
+                  Quota mensile effettiva:{' '}
+                  <strong className="font-black">{formatCurrency(amt / m)}/mese</strong>{' '}
+                  <span className="text-xs font-semibold opacity-80">
+                    ({formatCurrency(amt)} ÷ {m} mesi coperti)
+                  </span>
+                </div>
+              )
+            })()}
 
           {/* Note */}
           <div className="space-y-1">

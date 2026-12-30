@@ -86,6 +86,22 @@ export function getAnnualEquivalent(item: Pick<RecurringItem, 'amount' | 'freque
   return getMonthlyEquivalent(item) * 12
 }
 
+export function getOccasionalCoveredMonths(
+  entry: Pick<OccasionalEntry, 'billingPeriodMonths'>
+): number {
+  const m = entry.billingPeriodMonths
+  if (typeof m === 'number' && Number.isFinite(m) && m >= 1) {
+    return Math.round(m)
+  }
+  return 1
+}
+
+export function getOccasionalMonthlyEquivalent(
+  entry: Pick<OccasionalEntry, 'amount' | 'billingPeriodMonths'>
+): number {
+  return entry.amount / getOccasionalCoveredMonths(entry)
+}
+
 function monthKeyFromDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
@@ -95,11 +111,49 @@ function parseYearMonth(ym: string): { year: number; month: number } {
   return { year: y || 0, month: m || 1 }
 }
 
+function shiftYm(ym: string, deltaMonths: number): string {
+  const { year, month } = parseYearMonth(ym)
+  const d = new Date(year, month - 1 + deltaMonths, 1)
+  return monthKeyFromDate(d)
+}
+
 function monthsBetweenInclusive(startYm: string, endYm: string): number {
   const a = parseYearMonth(startYm)
   const b = parseYearMonth(endYm)
   const diff = (b.year - a.year) * 12 + (b.month - a.month) + 1
   return Math.max(1, diff)
+}
+
+export interface OccasionalMonthlySlice {
+  ym: string // YYYY-MM
+  amount: number
+  entry: OccasionalEntry
+}
+
+/**
+ * Distribuisce una bolletta multi-mese (es. 2 mesi = bimestrale) pro-rata
+ * sui mesi coperti che terminano nel mese della data indicata.
+ * Es: 434,96 € datata 31/12/2026 con billingPeriodMonths=2 ->
+ *     217,48 € su 2026-11 + 217,48 € su 2026-12.
+ */
+export function expandOccasionalToMonthlySlices(
+  occasional: OccasionalEntry[]
+): OccasionalMonthlySlice[] {
+  const slices: OccasionalMonthlySlice[] = []
+  for (const entry of occasional) {
+    const endYm = (entry.date || '').slice(0, 7)
+    if (!/^\d{4}-\d{2}$/.test(endYm)) continue
+    const months = getOccasionalCoveredMonths(entry)
+    const perMonth = entry.amount / months
+    for (let i = 0; i < months; i++) {
+      slices.push({
+        ym: shiftYm(endYm, -i),
+        amount: perMonth,
+        entry,
+      })
+    }
+  }
+  return slices
 }
 
 export interface PeriodWindow {
@@ -108,6 +162,7 @@ export interface PeriodWindow {
   startYm: string | null // inclusive YYYY-MM
   endYm: string | null // inclusive YYYY-MM
   entries: OccasionalEntry[]
+  slices: OccasionalMonthlySlice[]
 }
 
 export function getOccasionalWindow(
@@ -119,11 +174,17 @@ export function getOccasionalWindow(
   const curYm = monthKeyFromDate(referenceDate)
   const curYear = referenceDate.getFullYear()
   const curMonth = referenceDate.getMonth() + 1
+  const allSlices = expandOccasionalToMonthlySlices(occasional)
 
   if (period === '3m' || period === '6m' || period === '12m') {
     const count = period === '3m' ? 3 : period === '6m' ? 6 : 12
-    const startDate = new Date(referenceDate.getFullYear(), referenceDate.getMonth() - (count - 1), 1)
+    const startDate = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth() - (count - 1),
+      1
+    )
     const startYm = monthKeyFromDate(startDate)
+    const slices = allSlices.filter((s) => s.ym >= startYm && s.ym <= curYm)
     const entries = occasional.filter((e) => {
       const ym = (e.date || '').slice(0, 7)
       return ym >= startYm && ym <= curYm
@@ -134,12 +195,14 @@ export function getOccasionalWindow(
       startYm,
       endYm: curYm,
       entries,
+      slices,
     }
   }
 
   if (period === 'year') {
     const startYm = `${selectedYear}-01`
     const endYm = `${selectedYear}-12`
+    const slices = allSlices.filter((s) => s.ym.slice(0, 4) === String(selectedYear))
     const entries = occasional.filter((e) => (e.date || '').slice(0, 4) === String(selectedYear))
     const divisorMonths = selectedYear === curYear ? Math.max(1, curMonth) : 12
     return {
@@ -151,32 +214,22 @@ export function getOccasionalWindow(
       startYm,
       endYm,
       entries,
+      slices,
     }
   }
 
-  // 'all': tutto lo storico
-  if (occasional.length === 0) {
+  // 'all': tutto lo storico (considerando anche i mesi coperti da bollette plurimensili!)
+  if (allSlices.length === 0) {
     return {
       label: 'Tutto lo storico',
       divisorMonths: 1,
       startYm: null,
       endYm: null,
       entries: [],
+      slices: [],
     }
   }
-  const yms = occasional
-    .map((e) => (e.date || '').slice(0, 7))
-    .filter((ym) => /^\d{4}-\d{2}$/.test(ym))
-    .sort()
-  if (yms.length === 0) {
-    return {
-      label: 'Tutto lo storico',
-      divisorMonths: 1,
-      startYm: null,
-      endYm: null,
-      entries: occasional,
-    }
-  }
+  const yms = allSlices.map((s) => s.ym).sort()
   const startYm = yms[0]
   const endYm = yms[yms.length - 1]
   const divisorMonths = monthsBetweenInclusive(startYm, endYm)
@@ -186,6 +239,7 @@ export function getOccasionalWindow(
     startYm,
     endYm,
     entries: occasional,
+    slices: allSlices,
   }
 }
 
@@ -238,11 +292,11 @@ export function computeSummary(
   let occasionalIncomeTotal = 0
   let occasionalExpenseTotal = 0
 
-  for (const e of window.entries) {
-    if (e.type === 'income') {
-      occasionalIncomeTotal += e.amount
+  for (const s of window.slices) {
+    if (s.entry.type === 'income') {
+      occasionalIncomeTotal += s.amount
     } else {
-      occasionalExpenseTotal += e.amount
+      occasionalExpenseTotal += s.amount
     }
   }
 
@@ -254,7 +308,7 @@ export function computeSummary(
   const netMonthlyAvg = totalIncomeMonthlyAvg - totalExpenseMonthlyAvg
 
   const savingsRate =
-    totalIncomeMonthlyAvg > 0 ? ((netMonthlyAvg / totalIncomeMonthlyAvg) * 100) : null
+    totalIncomeMonthlyAvg > 0 ? (netMonthlyAvg / totalIncomeMonthlyAvg) * 100 : null
 
   return {
     fixedIncomeMonthly,
@@ -309,14 +363,16 @@ export function computeMonthlySeries(
     occasionalExpense: 0,
   }))
 
-  for (const e of occasional) {
-    if ((e.date || '').slice(0, 4) !== String(year)) continue
-    const monthNum = Number((e.date || '').slice(5, 7))
+  // Pro-rata per bollette plurimensili nel grafico andamento mensile
+  const slices = expandOccasionalToMonthlySlices(occasional)
+  for (const s of slices) {
+    if (s.ym.slice(0, 4) !== String(year)) continue
+    const monthNum = Number(s.ym.slice(5, 7))
     if (monthNum < 1 || monthNum > 12) continue
-    if (e.type === 'income') {
-      buckets[monthNum - 1].occasionalIncome += e.amount
+    if (s.entry.type === 'income') {
+      buckets[monthNum - 1].occasionalIncome += s.amount
     } else {
-      buckets[monthNum - 1].occasionalExpense += e.amount
+      buckets[monthNum - 1].occasionalExpense += s.amount
     }
   }
 
@@ -365,11 +421,11 @@ export function computeCategoryBreakdown(
     map.set(r.category, cur)
   }
 
-  for (const e of window.entries) {
-    if (e.type !== type) continue
-    const key = getEntryCategoryGroupKey(e)
+  for (const s of window.slices) {
+    if (s.entry.type !== type) continue
+    const key = getEntryCategoryGroupKey(s.entry)
     const cur = map.get(key) || { fixed: 0, occ: 0 }
-    cur.occ += e.amount / window.divisorMonths
+    cur.occ += s.amount / window.divisorMonths
     map.set(key, cur)
   }
 
@@ -399,6 +455,8 @@ export interface UtilityStatItem {
   totalInWindow: number
   monthlyAvg: number
   count: number
+  coveredMonths: number
+  usesCoveredMonths: boolean
 }
 
 export function computeUtilitiesStats(
@@ -407,34 +465,52 @@ export function computeUtilitiesStats(
   selectedYear: number
 ): { items: UtilityStatItem[]; totalInWindow: number; monthlyAvg: number; divisorMonths: number } {
   const window = getOccasionalWindow(occasional, period, selectedYear)
-  const map = new Map<string, { total: number; count: number }>()
+  const map = new Map<
+    string,
+    { total: number; count: number; coveredMonths: number; hasExplicitMulti: boolean }
+  >()
 
   for (const e of window.entries) {
     if (e.type !== 'expense') continue
     if (!entryHasUtilityCategory(e)) continue
     const key = getEntryCategoryGroupKey(e)
-    const cur = map.get(key) || { total: 0, count: 0 }
+    const cur = map.get(key) || {
+      total: 0,
+      count: 0,
+      coveredMonths: 0,
+      hasExplicitMulti: false,
+    }
+    const months = getOccasionalCoveredMonths(e)
     cur.total += e.amount
     cur.count += 1
+    cur.coveredMonths += months
+    if (months > 1) cur.hasExplicitMulti = true
     map.set(key, cur)
   }
 
   const items = Array.from(map.entries())
-    .map(([categoryId, v]) => ({
-      categoryId,
-      label: getCategoryGroupLabel(categoryId),
-      color: getCategoryGroupColor(categoryId),
-      totalInWindow: v.total,
-      monthlyAvg: v.total / window.divisorMonths,
-      count: v.count,
-    }))
+    .map(([categoryId, v]) => {
+      const usesCoveredMonths = v.hasExplicitMulti && v.coveredMonths > 0
+      const divisor = usesCoveredMonths ? v.coveredMonths : window.divisorMonths
+      return {
+        categoryId,
+        label: getCategoryGroupLabel(categoryId),
+        color: getCategoryGroupColor(categoryId),
+        totalInWindow: v.total,
+        monthlyAvg: v.total / Math.max(1, divisor),
+        count: v.count,
+        coveredMonths: v.coveredMonths,
+        usesCoveredMonths,
+      }
+    })
     .sort((a, b) => b.monthlyAvg - a.monthlyAvg)
 
   const totalInWindow = items.reduce((s, i) => s + i.totalInWindow, 0)
+  const monthlyAvg = items.reduce((s, i) => s + i.monthlyAvg, 0)
   return {
     items,
     totalInWindow,
-    monthlyAvg: totalInWindow / window.divisorMonths,
+    monthlyAvg,
     divisorMonths: window.divisorMonths,
   }
 }

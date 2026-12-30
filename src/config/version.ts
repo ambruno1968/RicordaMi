@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.3.1'
+export const APP_VERSION = 'v2.3.2'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.3.1',
+  version: '2.3.2',
   releaseDate: '30 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.3.2',
+    date: '30/12/2026',
+    title: 'Fix Media Mensile Bollette Plurimensili (Pro-Rata)',
+    type: 'patch',
+    changes: [
+      'Le bollette con più mesi coperti vengono ora ripartite pro-rata nei calcoli di media, andamento mensile e riepilogo utenze (es. 434,96 € / 2 mesi = 217,48 €/mese), mantenendo l\'importo effettivo nel dettaglio puntuale del mese.',
+      'Aggiunta l\'anteprima della quota mensile nella modale utenza e nell\'elenco Utenze & Occasionali.',
+    ],
+  },
   {
     version: '2.3.1',
     date: '30/12/2026',

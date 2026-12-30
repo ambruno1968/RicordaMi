@@ -53,6 +53,8 @@ import {
   getAnnualEquivalent,
   getAvailableYears,
   getMonthlyEquivalent,
+  getOccasionalCoveredMonths,
+  getOccasionalMonthlyEquivalent,
 } from './calculations.ts'
 import {
   SPESE_DRIVE_FILENAME,
@@ -1485,16 +1487,23 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
                           </div>
 
                           <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-                            <p
-                              className={`text-sm sm:text-base font-black tabular-nums ${
-                                entry.type === 'income'
-                                  ? 'text-emerald-700 dark:text-emerald-300'
-                                  : 'text-rose-700 dark:text-rose-300'
-                              }`}
-                            >
-                              {entry.type === 'income' ? '+' : '-'}
-                              {formatCurrency(entry.amount)}
-                            </p>
+                            <div className="text-left sm:text-right tabular-nums">
+                              <p
+                                className={`text-sm sm:text-base font-black ${
+                                  entry.type === 'income'
+                                    ? 'text-emerald-700 dark:text-emerald-300'
+                                    : 'text-rose-700 dark:text-rose-300'
+                                }`}
+                              >
+                                {entry.type === 'income' ? '+' : '-'}
+                                {formatCurrency(entry.amount)}
+                              </p>
+                              {getOccasionalCoveredMonths(entry) > 1 && (
+                                <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                                  eq. {formatCurrency(getOccasionalMonthlyEquivalent(entry))}/mese
+                                </p>
+                              )}
+                            </div>
 
                             <div className="flex items-center gap-1 shrink-0">
                               <button
