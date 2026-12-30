@@ -7,6 +7,14 @@
 
 ---
 
+## [v2.4.1] — 30 Dicembre 2026
+### Flag "Pagato" per Scadenze Documenti & Badge "Oggi"
+- **Flag `Pagato` (`expiryPaid`):** aggiunta la spunta **Pagato (ignora scadenza)** nei dettagli del documento (`AttachmentsView` e `AttachmentModal`), salvata anche su Google Drive (`appProperties.ricordami_exp_paid`).
+- **Esclusione dagli avvisi:** i documenti segnati come **Pagato** non compaiono più tra le scadenze in **Oggi**, **Scadenze & Impegni Imminenti** né nel conteggio in navbar; restano evidenziati dal badge verde **Pagato** in lista `File`, anteprima e Registro Protocollo.
+- **Chiarezza badge:** i documenti in scadenza oggi mostrano **`Oggi`** al posto di `0g`.
+
+---
+
 ## [v2.4.0] — 30 Dicembre 2026
 ### Archivio Storico Documenti, Anteprime ≥ 250 KB, PDF Diretti & Fix Task Duplicati
 - **Archivio Storico (`AppRicordami/Archivio_Storico`):** nuova sottocartella dedicata esclusa dal caricamento iniziale; pulsante **Archivia** su ogni file Google Drive, pulsante **Archivio** nella barra `File` (caricato solo su richiesta) con ricerca, anteprima, eliminazione e **Ripristina**, più continuità ID protocollo (`maxDocNumber` in `_settings.json`).

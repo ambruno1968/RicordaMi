@@ -442,6 +442,7 @@ export const api = {
       storageFormat?: 'cartaceo' | 'digitale'
       hasFile?: boolean
       expiryDate?: string
+      expiryPaid?: boolean
       source?: 'agenda' | 'task' | 'note' | 'documenti'
     }
   ): Promise<UploadedAttachment> {
@@ -450,6 +451,7 @@ export const api = {
     const cleanNote = meta?.note?.trim() || undefined
     const cleanDate = meta?.date?.trim() || new Date().toISOString().slice(0, 10)
     const cleanExpiry = meta?.expiryDate?.trim() || undefined
+    const cleanExpiryPaid = meta?.expiryPaid === true ? true : undefined
     const cleanSource = meta?.source || 'documenti'
     const cleanDocNumber = await reserveNextDocNumber(meta?.docNumber)
     const cleanDocType = meta?.docType?.trim() || undefined
@@ -474,6 +476,7 @@ export const api = {
           storageFormat: cleanFormat,
           hasFile: effectiveHasFile,
           expiryDate: cleanExpiry,
+          expiryPaid: cleanExpiryPaid,
           source: cleanSource,
         })
 
@@ -521,6 +524,7 @@ export const api = {
       storageFormat: cleanFormat,
       hasFile: effectiveHasFile,
       expiryDate: cleanExpiry,
+      expiryPaid: cleanExpiryPaid,
       source: cleanSource,
       mimeType: file.type || 'application/octet-stream',
       size: effectiveHasFile ? file.size : 0,
@@ -554,6 +558,7 @@ export const api = {
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
       expiryDate?: string
+      expiryPaid?: boolean
     },
     categories: string[] = []
   ): Promise<UploadedAttachment> {
@@ -598,6 +603,7 @@ export const api = {
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
       expiryDate?: string
+      expiryPaid?: boolean
       categories?: string[]
     }
   ): Promise<UploadedAttachment | null> {
@@ -618,6 +624,8 @@ export const api = {
         : existing?.date || existing?.createdTime?.slice(0, 10)
     const nextExpiry =
       updates.expiryDate !== undefined ? updates.expiryDate.trim() || undefined : existing?.expiryDate
+    const nextExpiryPaid =
+      updates.expiryPaid !== undefined ? updates.expiryPaid : existing?.expiryPaid
     const nextDocNumber =
       updates.docNumber !== undefined
         ? updates.docNumber && updates.docNumber > 0
@@ -642,6 +650,7 @@ export const api = {
         docType: nextDocType,
         storageFormat: nextFormat,
         expiryDate: nextExpiry,
+        expiryPaid: nextExpiryPaid,
         categories: nextCats,
         category: nextCats.length > 0 ? nextCats.join(',') : undefined,
       }
@@ -660,6 +669,7 @@ export const api = {
           storageFormat: nextFormat,
           hasFile: existing?.hasFile,
           expiryDate: nextExpiry,
+          expiryPaid: nextExpiryPaid,
         })
       } catch (err) {
         console.warn('[Google Drive] Aggiornamento dettagli allegato fallito:', err)
@@ -747,6 +757,7 @@ export const api = {
             hasFile: df.hasFile !== undefined ? df.hasFile : loc?.hasFile !== false,
             previewId: df.previewId || loc?.previewId,
             expiryDate: df.expiryDate || loc?.expiryDate,
+            expiryPaid: df.expiryPaid !== undefined ? df.expiryPaid : loc?.expiryPaid,
             source: df.source || loc?.source,
             categories: mergedCats,
             category: mergedCats && mergedCats.length > 0 ? mergedCats.join(',') : undefined,

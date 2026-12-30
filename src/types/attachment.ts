@@ -8,6 +8,7 @@ export interface UploadedAttachment {
   note?: string
   date?: string // YYYY-MM-DD
   expiryDate?: string // YYYY-MM-DD (scadenza opzionale: bolletta, assicurazione, garanzia, contratto...)
+  expiryPaid?: boolean // true se pagato/chiuso (ignora la scadenza nei badge e nelle scadenze imminenti)
   docNumber?: number // ID sequenziale progressivo (es. 1, 2, 3...)
   docType?: string // Tipologia di documento (gestita manualmente)
   storageFormat?: DocumentStorageFormat // 'cartaceo' | 'digitale'
@@ -53,8 +54,10 @@ export function getNextDocNumber(attachments: UploadedAttachment[]): number {
 }
 
 export function getExpiryStatus(
-  expiryDate?: string
+  expiryDate?: string,
+  expiryPaid?: boolean
 ): { state: 'expired' | 'soon' | 'ok'; daysLeft: number } | null {
+  if (expiryPaid) return null
   if (!expiryDate || !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate.trim())) return null
   const [y, m, d] = expiryDate.trim().split('-').map(Number)
   const target = new Date(y, m - 1, d)

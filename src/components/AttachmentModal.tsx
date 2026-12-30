@@ -43,6 +43,7 @@ interface AttachmentModalProps {
     note?: string
     date?: string
     expiryDate?: string
+    expiryPaid?: boolean
     createdTime?: string
     docNumber?: number
     docType?: string
@@ -64,6 +65,7 @@ interface AttachmentModalProps {
       note?: string
       date?: string
       expiryDate?: string
+      expiryPaid?: boolean
       docNumber?: number
       docType?: string
       storageFormat?: DocumentStorageFormat
@@ -88,6 +90,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
   const [editNote, setEditNote] = useState(attachment?.note || '')
   const [editDate, setEditDate] = useState('')
   const [editExpiryDate, setEditExpiryDate] = useState('')
+  const [editExpiryPaid, setEditExpiryPaid] = useState(false)
   const [editDocNumber, setEditDocNumber] = useState('')
   const [editDocType, setEditDocType] = useState('')
   const [editStorageFormat, setEditStorageFormat] = useState<DocumentStorageFormat>('digitale')
@@ -108,6 +111,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
     setEditNote(attachment.note || '')
     setEditDate(attachment.date || attachment.createdTime?.slice(0, 10) || new Date().toISOString().slice(0, 10))
     setEditExpiryDate(attachment.expiryDate || '')
+    setEditExpiryPaid(Boolean(attachment.expiryPaid))
     setEditDocNumber(attachment.docNumber ? String(attachment.docNumber) : '')
     setEditDocType(attachment.docType || '')
     setEditStorageFormat(attachment.storageFormat || 'digitale')
@@ -428,7 +432,15 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
             </span>
           )}
           {attachment.expiryDate && (() => {
-            const exp = getExpiryStatus(attachment.expiryDate)
+            if (attachment.expiryPaid) {
+              return (
+                <span className="inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md border bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800">
+                  <Check className="w-3 h-3" />
+                  <span>Pagato ({formatDateSafe(attachment.expiryDate)})</span>
+                </span>
+              )
+            }
+            const exp = getExpiryStatus(attachment.expiryDate, attachment.expiryPaid)
             return (
               <span
                 className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md border ${
@@ -538,9 +550,23 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
                 <input
                   type="date"
                   value={editExpiryDate}
-                  onChange={(e) => setEditExpiryDate(e.target.value)}
+                  onChange={(e) => {
+                    setEditExpiryDate(e.target.value)
+                    if (!e.target.value) setEditExpiryPaid(false)
+                  }}
                   className="w-full px-2 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/70 text-xs font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-400"
                 />
+                {editExpiryDate && (
+                  <label className="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={editExpiryPaid}
+                      onChange={(e) => setEditExpiryPaid(e.target.checked)}
+                      className="w-3.5 h-3.5 accent-emerald-600 rounded cursor-pointer"
+                    />
+                    <span>Pagato (ignora scadenza)</span>
+                  </label>
+                )}
               </div>
             </div>
 
@@ -599,6 +625,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
                       note?: string
                       date?: string
                       expiryDate?: string
+                      expiryPaid?: boolean
                       docNumber?: number
                       docType?: string
                       storageFormat?: DocumentStorageFormat
@@ -608,6 +635,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
                       note: editNote,
                       date: editDate,
                       expiryDate: editExpiryDate,
+                      expiryPaid: editExpiryDate.trim() ? editExpiryPaid : false,
                       docType: editDocType,
                       storageFormat: editStorageFormat,
                       categories: editCategories,

@@ -44,6 +44,7 @@ interface AttachmentsViewProps {
       note?: string
       date?: string
       expiryDate?: string
+      expiryPaid?: boolean
       docNumber?: number
       docType?: string
       storageFormat?: DocumentStorageFormat
@@ -55,6 +56,7 @@ interface AttachmentsViewProps {
       note?: string
       date?: string
       expiryDate?: string
+      expiryPaid?: boolean
       docNumber?: number
       docType?: string
       storageFormat?: DocumentStorageFormat
@@ -72,6 +74,7 @@ interface AttachmentsViewProps {
       note?: string
       date?: string
       expiryDate?: string
+      expiryPaid?: boolean
       docNumber?: number
       docType?: string
       storageFormat?: DocumentStorageFormat
@@ -124,6 +127,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
   const [editNote, setEditNote] = useState('')
   const [editDate, setEditDate] = useState('')
   const [editExpiryDate, setEditExpiryDate] = useState('')
+  const [editExpiryPaid, setEditExpiryPaid] = useState(false)
   const [editDocNumber, setEditDocNumber] = useState<string>('')
   const [editDocType, setEditDocType] = useState('')
   const [editStorageFormat, setEditStorageFormat] = useState<DocumentStorageFormat>('digitale')
@@ -144,6 +148,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
     setEditNote(att.note || '')
     setEditDate(att.date || att.createdTime?.slice(0, 10) || new Date().toISOString().slice(0, 10))
     setEditExpiryDate(att.expiryDate || '')
+    setEditExpiryPaid(Boolean(att.expiryPaid))
     setEditDocNumber(att.docNumber ? String(att.docNumber) : '')
     setEditDocType(att.docType || '')
     setEditStorageFormat(att.storageFormat || 'digitale')
@@ -161,6 +166,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         note?: string
         date?: string
         expiryDate?: string
+        expiryPaid?: boolean
         docNumber?: number
         docType?: string
         storageFormat?: DocumentStorageFormat
@@ -170,6 +176,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         note: editNote,
         date: editDate,
         expiryDate: editExpiryDate,
+        expiryPaid: editExpiryDate.trim() ? editExpiryPaid : false,
         docType: editDocType,
         storageFormat: editStorageFormat,
         categories: editCats,
@@ -590,9 +597,20 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                   {formatDateSafe(att.date || att.createdTime)}
                 </span>
 
-                {/* Indicatore Scadenza (se scaduto o entro 30 giorni) */}
+                {/* Indicatore Scadenza / Pagato */}
                 {(() => {
-                  const exp = getExpiryStatus(att.expiryDate)
+                  if (att.expiryDate && att.expiryPaid) {
+                    return (
+                      <span
+                        className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded shrink-0 bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
+                        title={`Pagato • Scadenza originale: ${formatDateSafe(att.expiryDate)}`}
+                      >
+                        <Check className="w-2.5 h-2.5" />
+                        <span>Pagato</span>
+                      </span>
+                    )
+                  }
+                  const exp = getExpiryStatus(att.expiryDate, att.expiryPaid)
                   if (!exp || exp.state === 'ok') return null
                   return (
                     <span
@@ -603,7 +621,7 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                       }`}
                       title={`Scadenza: ${formatDateSafe(att.expiryDate)}`}
                     >
-                      {exp.state === 'expired' ? 'Scaduto' : `${exp.daysLeft}g`}
+                      {exp.state === 'expired' ? 'Scaduto' : exp.daysLeft === 0 ? 'Oggi' : `${exp.daysLeft}g`}
                     </span>
                   )
                 })()}
@@ -822,9 +840,23 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                   <input
                     type="date"
                     value={editExpiryDate}
-                    onChange={(e) => setEditExpiryDate(e.target.value)}
+                    onChange={(e) => {
+                      setEditExpiryDate(e.target.value)
+                      if (!e.target.value) setEditExpiryPaid(false)
+                    }}
                     className="w-full px-2.5 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-800/70 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-400"
                   />
+                  {editExpiryDate && (
+                    <label className="mt-1.5 flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={editExpiryPaid}
+                        onChange={(e) => setEditExpiryPaid(e.target.checked)}
+                        className="w-3.5 h-3.5 accent-emerald-600 rounded cursor-pointer"
+                      />
+                      <span>Pagato (ignora scadenza)</span>
+                    </label>
+                  )}
                 </div>
               </div>
 

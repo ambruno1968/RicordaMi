@@ -74,7 +74,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
   // Documenti in scadenza o scaduti + ultimi 4 protocollati
   const expiringDocs = attachments
-    .map((att) => ({ att, status: getExpiryStatus(att.expiryDate) }))
+    .map((att) => ({ att, status: getExpiryStatus(att.expiryDate, att.expiryPaid) }))
     .filter((x) => x.status && (x.status.state === 'expired' || x.status.state === 'soon'))
     .sort((a, b) => (a.att.expiryDate || '').localeCompare(b.att.expiryDate || ''))
     .slice(0, 4)

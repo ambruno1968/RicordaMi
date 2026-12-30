@@ -1645,6 +1645,7 @@ class GoogleClientSide {
       hasFile?: boolean
       previewId?: string
       expiryDate?: string
+      expiryPaid?: boolean
       source?: 'agenda' | 'task' | 'note' | 'documenti'
     }
   ): { description: string; appProperties: Record<string, string> } {
@@ -1686,6 +1687,9 @@ class GoogleClientSide {
       if (docMeta.expiryDate !== undefined) {
         appProperties.ricordami_expiry = docMeta.expiryDate.trim()
       }
+      if (docMeta.expiryPaid !== undefined) {
+        appProperties.ricordami_exp_paid = docMeta.expiryPaid ? '1' : '0'
+      }
       if (docMeta.source !== undefined) {
         appProperties.ricordami_source = docMeta.source
       }
@@ -1707,10 +1711,17 @@ class GoogleClientSide {
     hasFile?: boolean
     previewId?: string
     expiryDate?: string
+    expiryPaid?: boolean
     source?: 'agenda' | 'task' | 'note' | 'documenti'
   } {
     const date = appProperties?.ricordami_date?.trim() || undefined
     const expiryDate = appProperties?.ricordami_expiry?.trim() || undefined
+    const expiryPaid =
+      appProperties?.ricordami_exp_paid === '1'
+        ? true
+        : appProperties?.ricordami_exp_paid === '0'
+          ? false
+          : undefined
     const rawSource = appProperties?.ricordami_source
     const source: 'agenda' | 'task' | 'note' | 'documenti' | undefined =
       rawSource === 'agenda' || rawSource === 'task' || rawSource === 'note' || rawSource === 'documenti'
@@ -1725,7 +1736,7 @@ class GoogleClientSide {
       rawFormat === 'cartaceo' || rawFormat === 'digitale' ? rawFormat : undefined
     const hasFile = appProperties?.ricordami_no_file === '1' ? false : true
     const previewId = appProperties?.ricordami_preview_id?.trim() || undefined
-    const extraMeta = { date, docNumber, docType, storageFormat, hasFile, previewId, expiryDate, source }
+    const extraMeta = { date, docNumber, docType, storageFormat, hasFile, previewId, expiryDate, expiryPaid, source }
 
     const rawDesc = description || ''
     if (!rawDesc.trim()) return extraMeta
@@ -1990,6 +2001,7 @@ class GoogleClientSide {
       storageFormat?: 'cartaceo' | 'digitale'
       hasFile?: boolean
       expiryDate?: string
+      expiryPaid?: boolean
       source?: 'agenda' | 'task' | 'note' | 'documenti'
     }
   ): Promise<UploadedAttachment> {
@@ -2015,6 +2027,7 @@ class GoogleClientSide {
         storageFormat: meta?.storageFormat || 'digitale',
         hasFile: effectiveHasFile,
         expiryDate: meta?.expiryDate,
+        expiryPaid: meta?.expiryPaid,
         source: meta?.source,
       }
     )
@@ -2078,6 +2091,7 @@ class GoogleClientSide {
       hasFile: parsedMeta.hasFile !== undefined ? parsedMeta.hasFile : effectiveHasFile,
       previewId: parsedMeta.previewId,
       expiryDate: parsedMeta.expiryDate ?? (meta?.expiryDate?.trim() || undefined),
+      expiryPaid: parsedMeta.expiryPaid ?? meta?.expiryPaid,
       source: parsedMeta.source ?? meta?.source,
       mimeType: uploaded.mimeType || file.type,
       size: Number(uploaded.size || file.size),
@@ -2103,6 +2117,7 @@ class GoogleClientSide {
       storageFormat?: 'cartaceo' | 'digitale'
       hasFile?: boolean
       expiryDate?: string
+      expiryPaid?: boolean
       source?: 'agenda' | 'task' | 'note' | 'documenti'
     }
   ): Promise<void> {
@@ -2118,6 +2133,7 @@ class GoogleClientSide {
         storageFormat: payload.storageFormat,
         hasFile: payload.hasFile,
         expiryDate: payload.expiryDate,
+        expiryPaid: payload.expiryPaid,
         source: payload.source,
       }
     )
@@ -2329,6 +2345,7 @@ class GoogleClientSide {
       hasFile: meta.hasFile !== false,
       previewId: meta.previewId,
       expiryDate: meta.expiryDate,
+      expiryPaid: meta.expiryPaid,
       source: meta.source,
       mimeType: f.mimeType,
       size: Number(f.size || 0),

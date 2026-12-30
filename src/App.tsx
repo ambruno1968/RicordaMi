@@ -846,6 +846,7 @@ export function App() {
       note?: string
       date?: string
       expiryDate?: string
+      expiryPaid?: boolean
       docNumber?: number
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
@@ -905,6 +906,7 @@ export function App() {
       note?: string
       date?: string
       expiryDate?: string
+      expiryPaid?: boolean
       docNumber?: number
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
@@ -923,6 +925,7 @@ export function App() {
       note?: string
       date?: string
       expiryDate?: string
+      expiryPaid?: boolean
       docNumber?: number
       docType?: string
       storageFormat?: 'cartaceo' | 'digitale'
@@ -951,6 +954,7 @@ export function App() {
           note: updates.note !== undefined ? cleanNote : a.note,
           date: updates.date !== undefined ? cleanDate : a.date,
           expiryDate: updates.expiryDate !== undefined ? cleanExpiry : a.expiryDate,
+          expiryPaid: updates.expiryPaid !== undefined ? updates.expiryPaid : a.expiryPaid,
           docNumber: updates.docNumber !== undefined ? updates.docNumber : a.docNumber,
           docType: updates.docType !== undefined ? cleanDocType : a.docType,
           storageFormat:
@@ -969,6 +973,7 @@ export function App() {
             note: updates.note !== undefined ? cleanNote : prev.note,
             date: updates.date !== undefined ? cleanDate : prev.date,
             expiryDate: updates.expiryDate !== undefined ? cleanExpiry : prev.expiryDate,
+            expiryPaid: updates.expiryPaid !== undefined ? updates.expiryPaid : prev.expiryPaid,
             docNumber: updates.docNumber !== undefined ? updates.docNumber : prev.docNumber,
             docType: updates.docType !== undefined ? cleanDocType : prev.docType,
             storageFormat:
@@ -1220,7 +1225,7 @@ export function App() {
     return true
   }).length
   const filesDueTodayCount = attachments.filter(
-    (a) => (a.expiryDate || '').slice(0, 10) === todayStr
+    (a) => !a.expiryPaid && (a.expiryDate || '').slice(0, 10) === todayStr
   ).length
 
   return (

@@ -207,7 +207,7 @@ export const ProtocolRegisterModal: React.FC<ProtocolRegisterModalProps> = ({
             </p>
           ) : (
             rows.map((att) => {
-              const expStatus = getExpiryStatus(att.expiryDate)
+              const expStatus = getExpiryStatus(att.expiryDate, att.expiryPaid)
               const isPaper = att.storageFormat === 'cartaceo'
               return (
                 <button
@@ -244,14 +244,17 @@ export const ProtocolRegisterModal: React.FC<ProtocolRegisterModalProps> = ({
                     {att.expiryDate && (
                       <span
                         className={`font-bold ${
-                          expStatus?.state === 'expired'
-                            ? 'text-rose-600 dark:text-rose-300'
-                            : expStatus?.state === 'soon'
-                              ? 'text-amber-600 dark:text-amber-300'
-                              : ''
+                          att.expiryPaid
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : expStatus?.state === 'expired'
+                              ? 'text-rose-600 dark:text-rose-300'
+                              : expStatus?.state === 'soon'
+                                ? 'text-amber-600 dark:text-amber-300'
+                                : ''
                         }`}
                       >
-                        Scad. {formatDateSafe(att.expiryDate)}
+                        {att.expiryPaid ? 'Pagato ' : 'Scad. '}
+                        {formatDateSafe(att.expiryDate)}
                       </span>
                     )}
                   </div>
@@ -304,7 +307,7 @@ export const ProtocolRegisterModal: React.FC<ProtocolRegisterModalProps> = ({
                 </tr>
               ) : (
                 rows.map((att) => {
-                  const expStatus = getExpiryStatus(att.expiryDate)
+                  const expStatus = getExpiryStatus(att.expiryDate, att.expiryPaid)
                   const isPaper = att.storageFormat === 'cartaceo'
                   return (
                     <tr
@@ -345,14 +348,16 @@ export const ProtocolRegisterModal: React.FC<ProtocolRegisterModalProps> = ({
                         {att.expiryDate ? (
                           <span
                             className={`inline-block text-[11px] font-bold px-1.5 py-0.5 rounded border ${
-                              expStatus?.state === 'expired'
-                                ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800'
-                                : expStatus?.state === 'soon'
-                                  ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700'
-                                  : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                              att.expiryPaid
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800'
+                                : expStatus?.state === 'expired'
+                                  ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800'
+                                  : expStatus?.state === 'soon'
+                                    ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700'
+                                    : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
                             }`}
                           >
-                            {formatDateSafe(att.expiryDate)}
+                            {att.expiryPaid ? 'Pagato' : formatDateSafe(att.expiryDate)}
                           </span>
                         ) : (
                           <span className="text-slate-400">—</span>

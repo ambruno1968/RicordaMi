@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.4.0'
+export const APP_VERSION = 'v2.4.1'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.4.0',
+  version: '2.4.1',
   releaseDate: '30 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,17 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.4.1',
+    date: '30/12/2026',
+    title: 'Flag "Pagato" per Scadenze Documenti & Badge "Oggi"',
+    type: 'patch',
+    changes: [
+      'Aggiunto il flag Pagato (expiryPaid, salvato su Google Drive come ricordami_exp_paid) nei dettagli del documento quando è presente una data di scadenza.',
+      'I documenti segnati come Pagato vengono esclusi da "Oggi", "Scadenze & Impegni Imminenti" e dal conteggio in navbar, mostrando il badge verde Pagato in lista File, anteprima e Registro Protocollo.',
+      'Il badge per i documenti in scadenza oggi mostra "Oggi" al posto di "0g".',
+    ],
+  },
   {
     version: '2.4.0',
     date: '30/12/2026',

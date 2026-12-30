@@ -78,7 +78,9 @@ export function getTomorrowDeadlinesCount(
     return startStr === tomorrowStr || (tomorrowStr >= startStr && tomorrowStr <= endStr)
   })
   const tomorrowTasks = tasks.filter((t) => !t.completed && t.dueDate === tomorrowStr)
-  const tomorrowFiles = attachments.filter((a) => a.expiryDate?.slice(0, 10) === tomorrowStr)
+  const tomorrowFiles = attachments.filter(
+    (a) => !a.expiryPaid && a.expiryDate?.slice(0, 10) === tomorrowStr
+  )
   return tomorrowEvents.length + tomorrowTasks.length + tomorrowFiles.length
 }
 
@@ -129,6 +131,7 @@ export const UpcomingDeadlinesModal: React.FC<UpcomingDeadlinesModalProps> = ({
   function filterFilesInRange(minStr: string, maxStr: string): UploadedAttachment[] {
     return attachments
       .filter((a) => {
+        if (a.expiryPaid) return false
         const exp = a.expiryDate?.slice(0, 10)
         return Boolean(exp && exp >= minStr && exp <= maxStr)
       })
@@ -157,7 +160,7 @@ export const UpcomingDeadlinesModal: React.FC<UpcomingDeadlinesModalProps> = ({
     .filter((t) => t.dueDate && t.dueDate < todayStr)
     .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''))
   const overdueFiles = attachments
-    .filter((a) => a.expiryDate && a.expiryDate.slice(0, 10) < todayStr)
+    .filter((a) => !a.expiryPaid && a.expiryDate && a.expiryDate.slice(0, 10) < todayStr)
     .sort((a, b) => (a.expiryDate || '').localeCompare(b.expiryDate || ''))
 
   // File in scadenza entro i prossimi 30 giorni (oltre la settimana prossima)
