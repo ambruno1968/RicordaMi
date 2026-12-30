@@ -30,6 +30,7 @@ import { CategoryPicker } from './CategoryPicker.tsx'
 import { DocumentTypePicker } from './DocumentTypePicker.tsx'
 import { NewDocumentModal, type NewDocumentSubmitPayload } from './NewDocumentModal.tsx'
 import { ProtocolRegisterModal } from './ProtocolRegisterModal.tsx'
+import { ArchivedDocumentsModal } from './ArchivedDocumentsModal.tsx'
 import { getFileTypeCategory } from '../utils/file.ts'
 import { formatDateSafe } from '../utils/date.ts'
 
@@ -61,6 +62,8 @@ interface AttachmentsViewProps {
     categories?: string[]
   ) => Promise<UploadedAttachment>
   onDeleteAttachment: (id: string) => void
+  onArchiveAttachment?: (att: UploadedAttachment) => Promise<void>
+  onRestoreAttachment?: (att: UploadedAttachment) => Promise<void>
   onUpdateAttachmentCategories: (id: string, categories: string[]) => Promise<void>
   onUpdateAttachmentDetails: (
     id: string,
@@ -97,6 +100,8 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
   onUploadFile,
   onCreateDocumentRecord,
   onDeleteAttachment,
+  onArchiveAttachment,
+  onRestoreAttachment,
   onUpdateAttachmentDetails,
   onPreviewAttachment,
   isGoogleDriveConfigured,
@@ -110,6 +115,8 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('')
   const [isNewModalOpen, setIsNewModalOpen] = useState(false)
   const [isRegisterOpen, setIsRegisterOpen] = useState(false)
+  const [isArchiveOpen, setIsArchiveOpen] = useState(false)
+  const [archivingId, setArchivingId] = useState<string | null>(null)
 
   // Stato modale modifica dettagli di un documento esistente
   const [editingAttId, setEditingAttId] = useState<string | null>(null)
@@ -298,6 +305,15 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
           >
             <TableProperties className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
             <span>Registro</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsArchiveOpen(true)}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800 text-xs font-bold transition cursor-pointer"
+            title="Apri Archivio Storico (documenti non caricati all'avvio)"
+          >
+            <Archive className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <span className="hidden sm:inline">Archivio</span>
           </button>
           <button
             type="button"
@@ -616,6 +632,28 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   )}
+                  {onArchiveAttachment && !att.isLocal && isGoogleDriveConfigured && (
+                    <button
+                      type="button"
+                      disabled={archivingId === att.id}
+                      onClick={async () => {
+                        setArchivingId(att.id)
+                        try {
+                          await onArchiveAttachment(att)
+                        } finally {
+                          setArchivingId(null)
+                        }
+                      }}
+                      className="p-1.5 text-slate-400 hover:text-amber-700 hover:bg-amber-50 dark:hover:text-amber-300 dark:hover:bg-amber-950/50 rounded-lg transition cursor-pointer disabled:opacity-50"
+                      title="Archivia documento (non verrà più caricato all'avvio, consultabile in Archivio)"
+                    >
+                      {archivingId === att.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Archive className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -644,6 +682,18 @@ export const AttachmentsView: React.FC<AttachmentsViewProps> = ({
         onSelectDocument={(att) =>
           att.hasFile !== false ? onPreviewAttachment(att) : openEditModal(att)
         }
+      />
+
+      {/* Modale Archivio Storico (caricamento solo su richiesta) */}
+      <ArchivedDocumentsModal
+        isOpen={isArchiveOpen}
+        isGoogleDriveConfigured={isGoogleDriveConfigured}
+        onClose={() => setIsArchiveOpen(false)}
+        onPreviewAttachment={onPreviewAttachment}
+        onRestoreAttachment={async (att) => {
+          if (onRestoreAttachment) await onRestoreAttachment(att)
+        }}
+        onDeleteAttachment={onDeleteAttachment}
       />
 
       {/* Modale Nuovo Documento */}

@@ -9,6 +9,7 @@ import {
   blobToDataUrl,
   generateImagePreviewBlob,
   getFileTypeCategory,
+  PREVIEW_MIN_SIZE_BYTES,
 } from '../utils/file.ts'
 
 export interface GoogleStatus {
@@ -157,6 +158,7 @@ function buildStatus(): GoogleStatus {
 // Prenotazione atomica del numero sequenziale ID documento (sicura anche per upload paralleli via Promise.all)
 let lastReservedDocNumber = 0
 let docNumberLock: Promise<void> = Promise.resolve()
+let inFlightTaskSaves = 0
 
 async function reserveNextDocNumber(requested?: number): Promise<number> {
   let resolveLock!: () => void
@@ -167,7 +169,11 @@ async function reserveNextDocNumber(requested?: number): Promise<number> {
   await prevLock
   try {
     const existing = await localDB.getAllAttachments().catch(() => [] as UploadedAttachment[])
-    let maxKnown = Math.max(getNextDocNumber(existing) - 1, lastReservedDocNumber)
+    let maxKnown = Math.max(
+      getNextDocNumber(existing) - 1,
+      lastReservedDocNumber,
+      googleClientSide.getMaxKnownDocNumber()
+    )
 
     // Se connessi a Google Drive, verifica anche gli ID presenti sul cloud per evitare collisioni multi-dispositivo
     if (!requested && googleClientSide.isConnected() && (typeof navigator === 'undefined' || navigator.onLine)) {
@@ -334,9 +340,18 @@ export const api = {
     if (!googleClientSide.isConnected()) return []
     const driveTasks = await googleClientSide.getDriveTasks()
 
+    // Evita di avviare la sync con Google Tasks mentre un saveTask() sta scrivendo su Drive
+    // (impedisce la creazione di un secondo task duplicato con prefisso gtask_)
+    if (inFlightTaskSaves > 0) {
+      return driveTasks
+    }
+
     // Sincronizzazione bidirezionale con Google Tasks (integrazione Gemini / smartphone)
     try {
       const gSync = await googleClientSide.syncGoogleTasks(driveTasks)
+      if (inFlightTaskSaves > 0) {
+        return driveTasks
+      }
       if (gSync.upserts.length > 0 || gSync.removedIds.length > 0) {
         return await googleClientSide.applyDriveTaskChanges(gSync.upserts, gSync.removedIds)
       }
@@ -356,9 +371,22 @@ export const api = {
 
   async saveTask(task: AppTaskItem): Promise<AppTaskItem> {
     requireGoogle()
-    let finalTask: AppTaskItem = { ...task, updatedAt: new Date().toISOString() }
-    finalTask = await googleClientSide.upsertGoogleTask(finalTask)
-    return googleClientSide.saveDriveTask(finalTask, { force: true })
+    inFlightTaskSaves++
+    try {
+      const baseTask: AppTaskItem = { ...task, updatedAt: new Date().toISOString() }
+      // 1. Salva prima su Drive così eventuali altri dispositivi trovano il task già nell'indice
+      //    (evita che syncGoogleTasks importi lo stesso task come duplicato gtask_...)
+      let savedTask = await googleClientSide.saveDriveTask(baseTask, { force: true })
+      // 2. Sincronizza con Google Tasks
+      const withGoogle = await googleClientSide.upsertGoogleTask(savedTask)
+      // 3. Se Google Tasks ha appena assegnato o aggiornato googleTaskId, aggiorna il record su Drive
+      if (withGoogle.googleTaskId && withGoogle.googleTaskId !== savedTask.googleTaskId) {
+        savedTask = await googleClientSide.saveDriveTask(withGoogle, { force: true })
+      }
+      return savedTask
+    } finally {
+      inFlightTaskSaves = Math.max(0, inFlightTaskSaves - 1)
+    }
   },
 
   /**
@@ -428,9 +456,11 @@ export const api = {
     const cleanFormat: 'cartaceo' | 'digitale' = meta?.storageFormat || 'digitale'
     const effectiveHasFile = meta?.hasFile !== undefined ? meta.hasFile : true
     const isImage = effectiveHasFile && getFileTypeCategory(file.type, file.name) === 'image'
+    const shouldGeneratePreview = isImage && file.size >= PREVIEW_MIN_SIZE_BYTES
 
-    // Per le immagini generiamo subito un'anteprima leggerissima (~15-30 KB) da salvare in Archivio_Anteprime
-    const previewBlob = isImage ? await generateImagePreviewBlob(file, 480, 0.65) : null
+    // Per immagini >= 250 KB generiamo un'anteprima leggerissima (~15-30 KB) da salvare in Archivio_Anteprime.
+    // Sotto i 250 KB non duplichiamo file su Drive: l'originale è già rapido anche su rete mobile.
+    const previewBlob = shouldGeneratePreview ? await generateImagePreviewBlob(file, 480, 0.65) : null
     const previewDataUrl = previewBlob ? await blobToDataUrl(previewBlob).catch(() => '') : ''
 
     if (googleClientSide.isConnected()) {
@@ -745,7 +775,11 @@ export const api = {
     let existingPreviewId: string | undefined
     try {
       const allLocal = await localDB.getAllAttachments()
-      existingPreviewId = allLocal.find((a) => a.id === id)?.previewId
+      const found = allLocal.find((a) => a.id === id)
+      existingPreviewId = found?.previewId
+      if (found?.docNumber) {
+        googleClientSide.recordMaxDocNumber(found.docNumber)
+      }
     } catch {}
 
     markAttachmentAsDeleted(id)
@@ -767,13 +801,15 @@ export const api = {
   },
 
   /**
-   * Crea e collega in background un'anteprima leggera in Archivio_Anteprime per un'immagine già presente senza previewId.
+   * Crea e collega in background un'anteprima leggera in Archivio_Anteprime per un'immagine già presente (>= 250 KB) senza previewId.
    */
   async ensureImagePreview(
     att: { id: string; name: string; previewId?: string; isLocal?: boolean },
     sourceBlob: Blob
   ): Promise<string | null> {
-    if (att.previewId || !att.id) return att.previewId || null
+    if (att.previewId || !att.id || sourceBlob.size < PREVIEW_MIN_SIZE_BYTES) {
+      return att.previewId || null
+    }
     try {
       const previewBlob = await generateImagePreviewBlob(sourceBlob, 480, 0.65)
       if (!previewBlob) return null
@@ -802,6 +838,42 @@ export const api = {
       console.warn('[API] Creazione anteprima in background fallita:', err)
     }
     return null
+  },
+
+  /**
+   * Sposta un documento su Google Drive nella cartella Archivio_Storico e lo rimuove dalla cache attiva
+   * (così non viene più caricato all'avvio, ma resta consultabile su richiesta).
+   */
+  async archiveAttachment(att: UploadedAttachment): Promise<boolean> {
+    if (!att?.id || att.isLocal || att.id.startsWith('local_file_')) return false
+    if (!googleClientSide.isConnected()) return false
+    const ok = await googleClientSide.archiveDriveFile(att.id)
+    if (!ok) return false
+    if (att.docNumber) {
+      googleClientSide.recordMaxDocNumber(att.docNumber)
+    }
+    await localDB.deleteAttachment(att.id).catch(() => {})
+    return true
+  },
+
+  /**
+   * Carica su richiesta l'elenco dei documenti presenti in Archivio_Storico su Google Drive.
+   */
+  async listArchivedAttachments(): Promise<UploadedAttachment[]> {
+    if (!googleClientSide.isConnected()) return []
+    const files = await googleClientSide.listArchivedDriveFiles()
+    return files.filter((f) => isRealAttachment(f))
+  },
+
+  /**
+   * Ripristina un documento da Archivio_Storico alla cartella attiva (Archivio_Allegati o Archivio_NoteVocali).
+   */
+  async unarchiveAttachment(att: UploadedAttachment): Promise<UploadedAttachment | null> {
+    if (!att?.id || !googleClientSide.isConnected()) return null
+    const ok = await googleClientSide.unarchiveDriveFile(att.id, att.mimeType, att.name)
+    if (!ok) return null
+    await localDB.saveAttachment(att).catch(() => {})
+    return att
   },
 
   // ==========================================

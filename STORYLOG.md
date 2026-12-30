@@ -7,6 +7,16 @@
 
 ---
 
+## [v2.4.0] — 30 Dicembre 2026
+### Archivio Storico Documenti, Anteprime ≥ 250 KB, PDF Diretti & Fix Task Duplicati
+- **Archivio Storico (`AppRicordami/Archivio_Storico`):** nuova sottocartella dedicata esclusa dal caricamento iniziale; pulsante **Archivia** su ogni file Google Drive, pulsante **Archivio** nella barra `File` (caricato solo su richiesta) con ricerca, anteprima, eliminazione e **Ripristina**, più continuità ID protocollo (`maxDocNumber` in `_settings.json`).
+- **Soglia anteprime `250 KB`:** le miniature leggere JPEG in `Archivio_Anteprime` vengono generate solo per immagini da `250 KB` in su; sotto i `250 KB` si evita di duplicare file su Drive.
+- **PDF e documenti Office diretti (Opzione A):** in `AttachmentModal` i PDF/Office su Drive si aprono subito via `/preview` senza scaricare prima l'intero file (download completo solo premendo **Scarica**); aggiunto `thumbnailLink` nelle query Drive.
+- **Paginazione Drive oltre 200 file:** `listDriveFiles()` e `listArchivedDriveFiles()` usano `nextPageToken` (fino a 5.000 file).
+- **Fix duplicazione task (`task_...` / `gtask_...`):** `saveTask()` salva prima su Drive e poi sincronizza con Google Tasks, `getTasks()` evita di sovrapporre la sync durante un salvataggio in corso, e `syncGoogleTasks()` deduplica automaticamente eventuali copie che condividono lo stesso `googleTaskId` (conservando l'ID originale non-`gtask_`).
+
+---
+
 ## [v2.3.5] — 30 Dicembre 2026
 ### Fix Duplicati `_settings.json` in `Archivio_Allegati`
 - **Filtro file di sistema allineato:** aggiunti `_settings.json` e `_spese_data.json` a `isSystemOrIgnoredDriveFile()` in `googleClientSide.ts` (e `_spese_data.json` a `isRealAttachment()` in `api.ts`), impedendo a `reorganizeDriveFolders()` di spostare `_settings.json` dentro `Archivio_Allegati` e farne creare una nuova copia a ogni sessione.

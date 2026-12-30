@@ -92,6 +92,12 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 /**
+ * Soglia minima (250 KB) oltre la quale generare una miniatura JPEG leggera in Archivio_Anteprime.
+ * Sotto i 250 KB il file originale si carica in ~0,1-0,2s su 4G senza duplicare file su Drive.
+ */
+export const PREVIEW_MIN_SIZE_BYTES = 250 * 1024
+
+/**
  * Genera una miniatura JPEG molto leggera (~15-30 KB, max 480px) per un'immagine ad alta definizione.
  * Utile per anteprime veloci e sincronizzazione leggera mantenendo l'originale intatto per la stampa/download.
  */

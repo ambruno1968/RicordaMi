@@ -64,7 +64,9 @@ const STORAGE_KEYS = {
   FOLDER_ID: 'ricordami_resolved_folder_id',
   TASK_FOLDER_ID: 'ricordami_task_folder_id',
   ATTACHMENTS_FOLDER_ID: 'ricordami_attachments_folder_id',
+  ARCHIVED_FOLDER_ID: 'ricordami_archived_folder_id',
   PREVIEWS_FOLDER_ID: 'ricordami_previews_folder_id',
+  MAX_DOC_NUMBER: 'ricordami_max_doc_number_v1',
   VOICE_FOLDER_ID: 'ricordami_voice_folder_id',
   NOTES_FOLDER_ID: 'ricordami_notes_folder_id',
   DIARY_FOLDER_ID: 'ricordami_diary_folder_id',
@@ -105,6 +107,7 @@ class GoogleClientSide {
   private cachedFolderId: string | null = null
   private cachedTaskFolderId: string | null = null
   private cachedAttachmentsFolderId: string | null = null
+  private cachedArchivedFolderId: string | null = null
   private cachedPreviewsFolderId: string | null = null
   private cachedVoiceFolderId: string | null = null
   private cachedNotesFolderId: string | null = null
@@ -128,6 +131,7 @@ class GoogleClientSide {
       this.cachedFolderId = localStorage.getItem(STORAGE_KEYS.FOLDER_ID)
       this.cachedTaskFolderId = localStorage.getItem(STORAGE_KEYS.TASK_FOLDER_ID)
       this.cachedAttachmentsFolderId = localStorage.getItem(STORAGE_KEYS.ATTACHMENTS_FOLDER_ID)
+      this.cachedArchivedFolderId = localStorage.getItem(STORAGE_KEYS.ARCHIVED_FOLDER_ID)
       this.cachedPreviewsFolderId = localStorage.getItem(STORAGE_KEYS.PREVIEWS_FOLDER_ID)
       this.cachedVoiceFolderId = localStorage.getItem(STORAGE_KEYS.VOICE_FOLDER_ID)
       this.cachedNotesFolderId = localStorage.getItem(STORAGE_KEYS.NOTES_FOLDER_ID)
@@ -1845,6 +1849,17 @@ class GoogleClientSide {
     return id
   }
 
+  public async resolveArchivedFolderId(): Promise<string> {
+    if (this.cachedArchivedFolderId) return this.cachedArchivedFolderId
+    const id = await this.resolveSubfolderId(
+      'Archivio_Storico',
+      STORAGE_KEYS.ARCHIVED_FOLDER_ID,
+      'Documenti archiviati RicordaMi (non caricati all\'avvio, consultabili su richiesta)'
+    )
+    this.cachedArchivedFolderId = id
+    return id
+  }
+
   public async resolvePreviewsArchiveFolderId(): Promise<string> {
     if (this.cachedPreviewsFolderId) return this.cachedPreviewsFolderId
     const id = await this.resolveSubfolderId(
@@ -2028,7 +2043,7 @@ class GoogleClientSide {
     const multipartBody = new Blob([metadataPart, file, endPart])
 
     const uploadRes = await this.fetchWithAuth(
-      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,description,mimeType,size,webViewLink,webContentLink,createdTime,appProperties',
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,description,mimeType,size,webViewLink,webContentLink,thumbnailLink,createdTime,appProperties',
       {
         method: 'POST',
         headers: {
@@ -2068,6 +2083,7 @@ class GoogleClientSide {
       size: Number(uploaded.size || file.size),
       webViewLink: uploaded.webViewLink || `https://drive.google.com/file/d/${uploaded.id}/view`,
       webContentLink: uploaded.webContentLink,
+      thumbnailLink: uploaded.thumbnailLink,
       createdTime: uploaded.createdTime || new Date().toISOString(),
       isLocal: false,
       categories: finalCats,
@@ -2297,6 +2313,66 @@ class GoogleClientSide {
     return this.reorganizePromise
   }
 
+  private mapDriveFileToAttachment(f: any): UploadedAttachment {
+    const cats = this.parseDriveAttachmentCategories(f.appProperties)
+    const meta = this.parseDriveTitleAndNote(f.description, f.appProperties)
+    const created = f.createdTime || new Date().toISOString()
+    return {
+      id: f.id,
+      name: f.name,
+      title: meta.title,
+      note: meta.note,
+      date: meta.date || created.slice(0, 10),
+      docNumber: meta.docNumber,
+      docType: meta.docType,
+      storageFormat: meta.storageFormat || 'digitale',
+      hasFile: meta.hasFile !== false,
+      previewId: meta.previewId,
+      expiryDate: meta.expiryDate,
+      source: meta.source,
+      mimeType: f.mimeType,
+      size: Number(f.size || 0),
+      webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
+      webContentLink: f.webContentLink,
+      thumbnailLink: f.thumbnailLink,
+      createdTime: created,
+      isLocal: false,
+      categories: cats,
+      category: cats.length > 0 ? cats.join(',') : undefined,
+    }
+  }
+
+  private async fetchAllDriveFilesForQuery(query: string, maxPages = 25): Promise<UploadedAttachment[]> {
+    const allFiles: any[] = []
+    let pageToken = ''
+    for (let page = 0; page < maxPages; page++) {
+      const res = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+          query
+        )}&fields=nextPageToken,files(id,name,description,mimeType,size,webViewLink,webContentLink,thumbnailLink,createdTime,appProperties)&pageSize=200&orderBy=createdTime%20desc${
+          pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
+        }`,
+        { cache: 'no-store' }
+      )
+      if (!res.ok) {
+        throw new Error(`Errore lettura allegati Google Drive (${res.status})`)
+      }
+      const data = await res.json()
+      if (Array.isArray(data.files)) allFiles.push(...data.files)
+      pageToken = data.nextPageToken || ''
+      if (!pageToken) break
+    }
+
+    const seen = new Set<string>()
+    return allFiles
+      .filter((f) => {
+        if (!f?.id || seen.has(f.id)) return false
+        seen.add(f.id)
+        return !this.isSystemOrIgnoredDriveFile(f)
+      })
+      .map((f) => this.mapDriveFileToAttachment(f))
+  }
+
   public async listDriveFiles(): Promise<UploadedAttachment[]> {
     const rootFolderId = await this.resolveDriveFolderId()
     const [attachmentsFolderId, voiceFolderId] = await Promise.all([
@@ -2317,55 +2393,79 @@ class GoogleClientSide {
         ? `(${folderIds.map((id) => `'${id}' in parents`).join(' or ')}) and `
         : ''
     const query = `${parentClause}trashed = false and mimeType != 'application/vnd.google-apps.folder'`
+    return this.fetchAllDriveFilesForQuery(query)
+  }
 
-    const res = await this.fetchWithAuth(
-      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-        query
-      )}&fields=files(id,name,description,mimeType,size,webViewLink,webContentLink,createdTime,appProperties)&pageSize=200&orderBy=createdTime%20desc`,
-      { cache: 'no-store' }
-    )
+  public async listArchivedDriveFiles(): Promise<UploadedAttachment[]> {
+    const archivedFolderId = await this.resolveArchivedFolderId()
+    if (!archivedFolderId) return []
+    const query = `'${archivedFolderId}' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'`
+    return this.fetchAllDriveFilesForQuery(query)
+  }
 
-    if (!res.ok) {
-      throw new Error(`Errore lettura allegati Google Drive (${res.status})`)
+  public async archiveDriveFile(fileId: string): Promise<boolean> {
+    if (!fileId) return false
+    try {
+      const archivedFolderId = await this.resolveArchivedFolderId()
+      if (!archivedFolderId) return false
+      const metaRes = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=parents`,
+        { cache: 'no-store' }
+      )
+      if (!metaRes.ok) return false
+      const metaData = await metaRes.json()
+      const currentParents: string[] = Array.isArray(metaData.parents) ? metaData.parents : []
+      if (currentParents.includes(archivedFolderId)) return true
+      const removeParents = currentParents.join(',')
+      const patchRes = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+          fileId
+        )}?addParents=${encodeURIComponent(archivedFolderId)}${
+          removeParents ? `&removeParents=${encodeURIComponent(removeParents)}` : ''
+        }&fields=id,parents`,
+        { method: 'PATCH' }
+      )
+      return patchRes.ok
+    } catch (e) {
+      console.warn('[Google Drive] Archiviazione documento fallita:', e)
+      return false
     }
+  }
 
-    const data = await res.json()
-    const files: any[] = data.files || []
-
-    const seen = new Set<string>()
-    const realFiles = files.filter((f) => {
-      if (!f?.id || seen.has(f.id)) return false
-      seen.add(f.id)
-      return !this.isSystemOrIgnoredDriveFile(f)
-    })
-
-    return realFiles.map((f) => {
-      const cats = this.parseDriveAttachmentCategories(f.appProperties)
-      const meta = this.parseDriveTitleAndNote(f.description, f.appProperties)
-      const created = f.createdTime || new Date().toISOString()
-      return {
-        id: f.id,
-        name: f.name,
-        title: meta.title,
-        note: meta.note,
-        date: meta.date || created.slice(0, 10),
-        docNumber: meta.docNumber,
-        docType: meta.docType,
-        storageFormat: meta.storageFormat || 'digitale',
-        hasFile: meta.hasFile !== false,
-        previewId: meta.previewId,
-        expiryDate: meta.expiryDate,
-        source: meta.source,
-        mimeType: f.mimeType,
-        size: Number(f.size || 0),
-        webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
-        webContentLink: f.webContentLink,
-        createdTime: created,
-        isLocal: false,
-        categories: cats,
-        category: cats.length > 0 ? cats.join(',') : undefined,
-      }
-    })
+  public async unarchiveDriveFile(
+    fileId: string,
+    mimeType?: string,
+    fileName?: string
+  ): Promise<boolean> {
+    if (!fileId) return false
+    try {
+      const isVoice = this.isVoiceNoteFile(mimeType, fileName)
+      const targetFolderId = isVoice
+        ? await this.resolveVoiceNotesArchiveFolderId()
+        : await this.resolveAttachmentsArchiveFolderId()
+      if (!targetFolderId) return false
+      const metaRes = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=parents`,
+        { cache: 'no-store' }
+      )
+      if (!metaRes.ok) return false
+      const metaData = await metaRes.json()
+      const currentParents: string[] = Array.isArray(metaData.parents) ? metaData.parents : []
+      if (currentParents.includes(targetFolderId)) return true
+      const removeParents = currentParents.join(',')
+      const patchRes = await this.fetchWithAuth(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+          fileId
+        )}?addParents=${encodeURIComponent(targetFolderId)}${
+          removeParents ? `&removeParents=${encodeURIComponent(removeParents)}` : ''
+        }&fields=id,parents`,
+        { method: 'PATCH' }
+      )
+      return patchRes.ok
+    } catch (e) {
+      console.warn('[Google Drive] Ripristino documento archiviato fallito:', e)
+      return false
+    }
   }
 
   // ==========================================
@@ -2810,6 +2910,7 @@ class GoogleClientSide {
     this.cachedFolderId = null
     this.cachedTaskFolderId = null
     this.cachedAttachmentsFolderId = null
+    this.cachedArchivedFolderId = null
     this.cachedPreviewsFolderId = null
     this.cachedVoiceFolderId = null
     this.cachedNotesFolderId = null
@@ -2821,6 +2922,7 @@ class GoogleClientSide {
       localStorage.removeItem(STORAGE_KEYS.FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.TASK_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.ATTACHMENTS_FOLDER_ID)
+      localStorage.removeItem(STORAGE_KEYS.ARCHIVED_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.PREVIEWS_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.VOICE_FOLDER_ID)
       localStorage.removeItem(STORAGE_KEYS.NOTES_FOLDER_ID)
@@ -3057,12 +3159,36 @@ class GoogleClientSide {
     }
   }
 
+  public getMaxKnownDocNumber(): number {
+    try {
+      const raw = Number(localStorage.getItem(STORAGE_KEYS.MAX_DOC_NUMBER) || 0)
+      return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0
+    } catch {
+      return 0
+    }
+  }
+
+  public recordMaxDocNumber(num?: number): void {
+    if (!num || !Number.isFinite(num) || num <= 0) return
+    const clean = Math.floor(num)
+    const current = this.getMaxKnownDocNumber()
+    if (clean <= current) return
+    try {
+      localStorage.setItem(STORAGE_KEYS.MAX_DOC_NUMBER, String(clean))
+      localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(Date.now()))
+    } catch {}
+    if (this.isConnected()) {
+      this.pushSettingsToDrive().catch(() => {})
+    }
+  }
+
   private getLocalSettingsSnapshot() {
     let selectedCalendarId = this.cachedCalendarId || 'primary'
     const selectedCalendarName = this.getSelectedCalendarName()
     let theme: 'light' | 'dark' = 'light'
     let updatedAt = 0
     let geminiApiKey = ''
+    const maxDocNumber = this.getMaxKnownDocNumber()
     try {
       selectedCalendarId = localStorage.getItem(STORAGE_KEYS.CALENDAR_ID) || selectedCalendarId
       theme = localStorage.getItem('ricordami_theme') === 'dark' ? 'dark' : 'light'
@@ -3077,6 +3203,7 @@ class GoogleClientSide {
       calendarColors: this.getCalendarColorOverrides(),
       theme,
       geminiApiKey: geminiApiKey || undefined,
+      maxDocNumber: maxDocNumber > 0 ? maxDocNumber : undefined,
       updatedAt,
     }
   }
@@ -3109,6 +3236,10 @@ class GoogleClientSide {
       }
       if (typeof s.geminiApiKey === 'string' && s.geminiApiKey.trim()) {
         localStorage.setItem('ricordami_gemini_api_key_v1', s.geminiApiKey.trim())
+      }
+      if (typeof s.maxDocNumber === 'number' && Number.isFinite(s.maxDocNumber) && s.maxDocNumber > 0) {
+        const mergedMax = Math.max(this.getMaxKnownDocNumber(), Math.floor(s.maxDocNumber))
+        localStorage.setItem(STORAGE_KEYS.MAX_DOC_NUMBER, String(mergedMax))
       }
       if (typeof s.updatedAt === 'number' && s.updatedAt > 0) {
         localStorage.setItem(STORAGE_KEYS.SETTINGS_UPDATED_AT, String(s.updatedAt))
@@ -3198,6 +3329,16 @@ class GoogleClientSide {
 
       if (typeof cloud?.geminiApiKey === 'string' && cloud.geminiApiKey.trim() && !local.geminiApiKey) {
         localStorage.setItem('ricordami_gemini_api_key_v1', cloud.geminiApiKey.trim())
+      }
+
+      // maxDocNumber è monotono: conserva sempre il massimo tra cloud e locale
+      const cloudMaxDoc =
+        typeof cloud?.maxDocNumber === 'number' && Number.isFinite(cloud.maxDocNumber)
+          ? Math.floor(cloud.maxDocNumber)
+          : 0
+      const localMaxDoc = this.getMaxKnownDocNumber()
+      if (cloudMaxDoc > localMaxDoc) {
+        localStorage.setItem(STORAGE_KEYS.MAX_DOC_NUMBER, String(cloudMaxDoc))
       }
 
       if (cloudUpdatedAt >= local.updatedAt) {
@@ -3338,7 +3479,43 @@ class GoogleClientSide {
       const removedIds: string[] = []
       const matchedRemoteIds = new Set<string>()
 
+      // Deduplica eventuali task locali che condividono lo stesso googleTaskId
+      // (es. race tra task_... creato da RicordaMi e gtask_... importato da Google Tasks).
+      // Preferisce sempre l'ID originale non-gtask_ (preserva allegati/categorie/priorità),
+      // poi il più recente.
+      const dedupedTasks: AppTaskItem[] = []
+      const seenByGoogleId = new Map<string, AppTaskItem>()
       for (const t of currentTasks) {
+        if (!t.googleTaskId) {
+          dedupedTasks.push(t)
+          continue
+        }
+        const existing = seenByGoogleId.get(t.googleTaskId)
+        if (!existing) {
+          seenByGoogleId.set(t.googleTaskId, t)
+          continue
+        }
+        const tIsImported = t.id.startsWith('gtask_')
+        const exIsImported = existing.id.startsWith('gtask_')
+        const keepT =
+          exIsImported && !tIsImported
+            ? true
+            : !exIsImported && tIsImported
+              ? false
+              : parseTimestampMs(t.updatedAt || t.createdAt) >
+                parseTimestampMs(existing.updatedAt || existing.createdAt)
+        if (keepT) {
+          removedIds.push(existing.id)
+          seenByGoogleId.set(t.googleTaskId, t)
+        } else {
+          removedIds.push(t.id)
+        }
+      }
+      for (const keeper of seenByGoogleId.values()) {
+        dedupedTasks.push(keeper)
+      }
+
+      for (const t of dedupedTasks) {
         if (t.googleTaskId && remoteById.has(t.googleTaskId)) {
           const g = remoteById.get(t.googleTaskId)
           matchedRemoteIds.add(g.id)

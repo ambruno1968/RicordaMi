@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.3.5'
+export const APP_VERSION = 'v2.4.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.3.5',
+  version: '2.4.0',
   releaseDate: '30 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,19 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.4.0',
+    date: '30/12/2026',
+    title: 'Archivio Storico Documenti, Anteprime ≥ 250 KB, PDF Diretti & Fix Task Duplicati',
+    type: 'minor',
+    changes: [
+      'Nuovo Archivio Storico (AppRicordami/Archivio_Storico): pulsante Archivia su ogni file Drive, pulsante Archivio nella barra File con caricamento solo su richiesta, ricerca, anteprima, Ripristina e continuità ID protocollo (maxDocNumber in _settings.json).',
+      'Soglia anteprime immagini fissata a 250 KB (sotto i 250 KB nessun file duplicato in Archivio_Anteprime).',
+      'PDF e documenti Office su Google Drive aperti direttamente con /preview senza scaricare prima l\'intero file (il download completo parte solo premendo Scarica).',
+      'Paginazione automatica con nextPageToken in listDriveFiles() oltre il limite precedente di 200 file.',
+      'Risolta la race condition che poteva duplicare un task come task_... e gtask_...: salvataggio su Drive anticipato, blocco sync durante il salvataggio e deduplica automatica per googleTaskId.',
+    ],
+  },
   {
     version: '2.3.5',
     date: '30/12/2026',

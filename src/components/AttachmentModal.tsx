@@ -32,6 +32,7 @@ import {
   isTextFormat,
   dataUrlToBlob,
   blobToDataUrl,
+  PREVIEW_MIN_SIZE_BYTES,
 } from '../utils/file.ts'
 
 interface AttachmentModalProps {
@@ -163,6 +164,17 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
         }
       }
 
+      // 1b. Opzione A: per PDF e documenti Office su Google Drive apri subito /preview senza scaricare
+      //     l'intero file sul dispositivo; il download completo parte solo premendo "Scarica".
+      if (isDriveFile && (category === 'pdf' || (category === 'doc' && !isText))) {
+        if (isMounted) {
+          setPreviewUrl(`https://drive.google.com/file/d/${attachment!.id}/preview`)
+          setIsPreviewOnly(true)
+          setLoading(false)
+        }
+        return
+      }
+
       // 2. Prova dalla cache locale IndexedDB (originale)
       if (attachment?.id) {
         const cached = await localDB.getCachedFileData(attachment.id)
@@ -182,8 +194,13 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
             ? 'application/pdf'
             : attachment.mimeType || 'application/octet-stream'
         blob = await googleClientSide.fetchDriveFileBlob(attachment.id, effectiveMime)
-        // Per immagini già presenti senza anteprima, genera e salva la miniatura leggera in background
-        if (blob && category === 'image' && !attachment.previewId) {
+        // Per immagini >= 250 KB già presenti senza anteprima, genera e salva la miniatura leggera in background
+        if (
+          blob &&
+          category === 'image' &&
+          !attachment.previewId &&
+          blob.size >= PREVIEW_MIN_SIZE_BYTES
+        ) {
           api.ensureImagePreview(attachment, blob).catch(() => {})
         }
       }
@@ -342,7 +359,7 @@ export const AttachmentModal: React.FC<AttachmentModalProps> = ({
                   }
                 }}
                 className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 rounded-xl transition border border-indigo-200 cursor-pointer disabled:opacity-60"
-                title="Scarica il file originale ad alta definizione"
+                title="Scarica il file originale"
               >
                 {downloadingOriginal ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />

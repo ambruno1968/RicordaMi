@@ -1102,6 +1102,27 @@ export function App() {
     }
   }
 
+  async function handleArchiveAttachment(att: UploadedAttachment) {
+    const ok = await api.archiveAttachment(att)
+    if (!ok) {
+      alert('Impossibile archiviare il documento su Google Drive. Verifica la connessione.')
+      return
+    }
+    setAttachments((prev) => prev.filter((a) => a.id !== att.id))
+  }
+
+  async function handleRestoreAttachment(att: UploadedAttachment) {
+    const restored = await api.unarchiveAttachment(att)
+    if (!restored) {
+      alert('Impossibile ripristinare il documento da Google Drive. Verifica la connessione.')
+      return
+    }
+    setAttachments((prev) => {
+      if (prev.some((a) => a.id === restored.id)) return prev
+      return [restored, ...prev]
+    })
+  }
+
   async function handleDeleteAttachment(id: string) {
     await api.deleteAttachment(id)
     setAttachments((prev) => prev.filter((a) => a.id !== id))
@@ -1331,6 +1352,8 @@ export function App() {
                   onUploadFile={handleUploadFile}
                   onCreateDocumentRecord={handleCreateDocumentRecord}
                   onDeleteAttachment={handleDeleteAttachment}
+                  onArchiveAttachment={handleArchiveAttachment}
+                  onRestoreAttachment={handleRestoreAttachment}
                   onUpdateAttachmentCategories={handleUpdateAttachmentCategories}
                   onUpdateAttachmentDetails={handleUpdateAttachmentDetails}
                   onPreviewAttachment={(att) => setPreviewAttachment(att)}
