@@ -225,11 +225,21 @@ export function getCategoryGroupColor(groupKey: string): string {
   return getCategoryMeta(first).color
 }
 
+/**
+ * Un movimento è trattato come utenza/bolletta (e incluso nelle medie statistiche)
+ * solo quando la spunta "Segna come utenza / bolletta" è attiva (isUtility === true).
+ */
 export function entryHasUtilityCategory(entry: {
   category: string
   categories?: string[]
   isUtility?: boolean
 }): boolean {
-  if (entry.isUtility) return true
-  return getEntryCategories(entry).some(isUtilityCategory)
+  return entry.isUtility === true
+}
+
+export function isIncludedInAverage(entry: {
+  type: EntryType
+  isUtility?: boolean
+}): boolean {
+  return entry.type === 'expense' && entry.isUtility === true
 }

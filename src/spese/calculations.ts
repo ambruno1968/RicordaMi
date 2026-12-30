@@ -10,6 +10,7 @@ import {
   getCategoryGroupColor,
   getCategoryGroupLabel,
   getEntryCategoryGroupKey,
+  isIncludedInAverage,
 } from './categories.ts'
 
 const IT_MONTHS_SHORT = [
@@ -174,7 +175,9 @@ export function getOccasionalWindow(
   const curYm = monthKeyFromDate(referenceDate)
   const curYear = referenceDate.getFullYear()
   const curMonth = referenceDate.getMonth() + 1
-  const allSlices = expandOccasionalToMonthlySlices(occasional)
+  // Nelle medie statistiche entrano solo le spese spuntate come "utenza / bolletta"
+  const averageEligible = occasional.filter(isIncludedInAverage)
+  const allSlices = expandOccasionalToMonthlySlices(averageEligible)
 
   if (period === '3m' || period === '6m' || period === '12m') {
     const count = period === '3m' ? 3 : period === '6m' ? 6 : 12
@@ -185,7 +188,7 @@ export function getOccasionalWindow(
     )
     const startYm = monthKeyFromDate(startDate)
     const slices = allSlices.filter((s) => s.ym >= startYm && s.ym <= curYm)
-    const entries = occasional.filter((e) => {
+    const entries = averageEligible.filter((e) => {
       const ym = (e.date || '').slice(0, 7)
       return ym >= startYm && ym <= curYm
     })
@@ -203,7 +206,9 @@ export function getOccasionalWindow(
     const startYm = `${selectedYear}-01`
     const endYm = `${selectedYear}-12`
     const slices = allSlices.filter((s) => s.ym.slice(0, 4) === String(selectedYear))
-    const entries = occasional.filter((e) => (e.date || '').slice(0, 4) === String(selectedYear))
+    const entries = averageEligible.filter(
+      (e) => (e.date || '').slice(0, 4) === String(selectedYear)
+    )
     const divisorMonths = selectedYear === curYear ? Math.max(1, curMonth) : 12
     return {
       label:
@@ -218,7 +223,7 @@ export function getOccasionalWindow(
     }
   }
 
-  // 'all': tutto lo storico (considerando anche i mesi coperti da bollette plurimensili!)
+  // 'all': tutto lo storico (considerando solo le voci incluse in media e i relativi mesi coperti)
   if (allSlices.length === 0) {
     return {
       label: 'Tutto lo storico',
@@ -238,7 +243,7 @@ export function getOccasionalWindow(
     divisorMonths,
     startYm,
     endYm,
-    entries: occasional,
+    entries: averageEligible,
     slices: allSlices,
   }
 }
@@ -289,21 +294,16 @@ export function computeSummary(
   }
 
   const window = getOccasionalWindow(occasional, period, selectedYear)
-  let occasionalIncomeTotal = 0
+  // Solo le spese con spunta "Segna come utenza / bolletta" entrano nelle medie
   let occasionalExpenseTotal = 0
-
   for (const s of window.slices) {
-    if (s.entry.type === 'income') {
-      occasionalIncomeTotal += s.amount
-    } else {
-      occasionalExpenseTotal += s.amount
-    }
+    occasionalExpenseTotal += s.amount
   }
 
-  const occasionalIncomeMonthlyAvg = occasionalIncomeTotal / window.divisorMonths
+  const occasionalIncomeMonthlyAvg = 0
   const occasionalExpenseMonthlyAvg = occasionalExpenseTotal / window.divisorMonths
 
-  const totalIncomeMonthlyAvg = fixedIncomeMonthly + occasionalIncomeMonthlyAvg
+  const totalIncomeMonthlyAvg = fixedIncomeMonthly
   const totalExpenseMonthlyAvg = fixedExpenseMonthly + occasionalExpenseMonthlyAvg
   const netMonthlyAvg = totalIncomeMonthlyAvg - totalExpenseMonthlyAvg
 
@@ -314,7 +314,7 @@ export function computeSummary(
     fixedIncomeMonthly,
     fixedExpenseMonthly,
     nonMonthlyFixedReserve,
-    occasionalIncomeTotal,
+    occasionalIncomeTotal: 0,
     occasionalExpenseTotal,
     occasionalIncomeMonthlyAvg,
     occasionalExpenseMonthlyAvg,
@@ -363,16 +363,28 @@ export function computeMonthlySeries(
     occasionalExpense: 0,
   }))
 
-  // Pro-rata per bollette plurimensili nel grafico andamento mensile
-  const slices = expandOccasionalToMonthlySlices(occasional)
-  for (const s of slices) {
-    if (s.ym.slice(0, 4) !== String(year)) continue
-    const monthNum = Number(s.ym.slice(5, 7))
+  // Grafico andamento mensile:
+  // - Spese con spunta utenza/bolletta: ripartite pro-rata sui mesi coperti
+  // - Altre uscite ed entrate occasionali: mostrate solo nel mese della loro data
+  for (const entry of occasional) {
+    if (isIncludedInAverage(entry)) {
+      const slices = expandOccasionalToMonthlySlices([entry])
+      for (const s of slices) {
+        if (s.ym.slice(0, 4) !== String(year)) continue
+        const monthNum = Number(s.ym.slice(5, 7))
+        if (monthNum < 1 || monthNum > 12) continue
+        buckets[monthNum - 1].occasionalExpense += s.amount
+      }
+      continue
+    }
+    const ym = (entry.date || '').slice(0, 7)
+    if (ym.slice(0, 4) !== String(year)) continue
+    const monthNum = Number(ym.slice(5, 7))
     if (monthNum < 1 || monthNum > 12) continue
-    if (s.entry.type === 'income') {
-      buckets[monthNum - 1].occasionalIncome += s.amount
+    if (entry.type === 'income') {
+      buckets[monthNum - 1].occasionalIncome += entry.amount
     } else {
-      buckets[monthNum - 1].occasionalExpense += s.amount
+      buckets[monthNum - 1].occasionalExpense += entry.amount
     }
   }
 

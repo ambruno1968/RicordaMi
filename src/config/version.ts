@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.3.2'
+export const APP_VERSION = 'v2.3.3'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.3.2',
+  version: '2.3.3',
   releaseDate: '30 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,16 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.3.3',
+    date: '30/12/2026',
+    title: 'Spese: Medie Legate alla Spunta Utenza / Bolletta',
+    type: 'patch',
+    changes: [
+      'Solo le spese con spunta "Segna come utenza / bolletta" attiva entrano nelle medie statistiche (con pro-rata per mesi coperti).',
+      'Le spese non spuntate e le entrate occasionali restano visibili solo sul mese effettivo senza alterare medie e proiezioni annue.',
+    ],
+  },
   {
     version: '2.3.2',
     date: '30/12/2026',

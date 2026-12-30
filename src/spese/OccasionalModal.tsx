@@ -64,7 +64,7 @@ export const OccasionalModal: React.FC<OccasionalModalProps> = ({
   const [selectedCategories, setSelectedCategories] = useState<string[]>(initialCategories)
   const [isUtility, setIsUtility] = useState<boolean>(
     entry
-      ? Boolean(entry.isUtility || initialCategories.some(isUtilityCategory))
+      ? entry.isUtility === true
       : defaultType === 'expense' && defaultUtility
   )
   const [billingMonthsStr, setBillingMonthsStr] = useState(
@@ -102,9 +102,6 @@ export const OccasionalModal: React.FC<OccasionalModalProps> = ({
 
   function handleSingleCategoryChange(nextCat: string) {
     setSelectedCategories([nextCat])
-    if (type === 'expense' && isUtilityCategory(nextCat)) {
-      setIsUtility(true)
-    }
   }
 
   function handleToggleUtilityPreset(catId: string) {
@@ -379,9 +376,16 @@ export const OccasionalModal: React.FC<OccasionalModalProps> = ({
                     : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                 }`}
               >
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 text-left">
                   <Zap className="w-4 h-4 shrink-0" />
-                  <span>Segna come utenza / bolletta</span>
+                  <span>
+                    <span className="block leading-tight">Segna come utenza / bolletta</span>
+                    <span className="block text-[10px] font-semibold opacity-80 leading-tight">
+                      {isUtility
+                        ? 'Inclusa nelle medie statistiche'
+                        : 'Esclusa dalle medie (solo sul mese)'}
+                    </span>
+                  </span>
                 </span>
                 <span
                   className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${

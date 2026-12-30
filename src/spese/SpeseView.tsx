@@ -1011,7 +1011,7 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
                   Fisse (eq. mensile): <strong>{formatCurrency(summary.fixedExpenseMonthly)}</strong>
                 </p>
                 <p>
-                  Occasionali / utenze:{' '}
+                  Utenze / bollette:{' '}
                   <strong>{formatCurrency(summary.occasionalExpenseMonthlyAvg)}</strong>
                 </p>
               </div>
@@ -1031,10 +1031,7 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
                 <p>
                   Fisse (eq. mensile): <strong>{formatCurrency(summary.fixedIncomeMonthly)}</strong>
                 </p>
-                <p>
-                  Occasionali:{' '}
-                  <strong>{formatCurrency(summary.occasionalIncomeMonthlyAvg)}</strong>
-                </p>
+                <p>Entrate occasionali solo sul mese</p>
               </div>
             </div>
 
@@ -1097,11 +1094,11 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
 
           <div className="px-3.5 py-2.5 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
             <span>
-              Base calcolo: <strong>{summary.activeRecurringCount}</strong> voci fisse attive +{' '}
-              <strong>{summary.windowOccasionalCount}</strong> movimenti occasionali/utenze in{' '}
+              Base medie: <strong>{summary.activeRecurringCount}</strong> voci fisse attive +{' '}
+              <strong>{summary.windowOccasionalCount}</strong> utenze/bollette spuntate in{' '}
               <strong>{summary.windowLabel}</strong> (divisore:{' '}
               <strong>{summary.divisorMonths}</strong>{' '}
-              {summary.divisorMonths === 1 ? 'mese' : 'mesi'}).
+              {summary.divisorMonths === 1 ? 'mese' : 'mesi'}). Le voci non spuntate e le entrate occasionali compaiono solo nel mese.
             </span>
             <span className="tabular-nums font-bold">
               Uscite annue stimate: {formatCurrency(summary.annualExpenseProjection)} · Entrate:{' '}

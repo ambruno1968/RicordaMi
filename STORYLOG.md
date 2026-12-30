@@ -7,6 +7,14 @@
 
 ---
 
+## [v2.3.3] — 30 Dicembre 2026
+### Spese: Medie Legate alla Spunta "Utenza / Bolletta"
+- **Regola esplicita tramite spunta:** solo le uscite con **"Segna come utenza / bolletta"** attiva (`isUtility === true`) entrano nelle medie statistiche (con ripartizione pro-rata per mesi coperti).
+- **Esclusione occasionali:** le uscite non spuntate e le entrate occasionali compaiono **solo nel mese** della loro data e non alterano le medie statistiche né l'export Excel Riepilogo.
+- **Chiarezza nella modale:** aggiunto sottotitolo dinamico sotto la casella (`Inclusa nelle medie statistiche` / `Esclusa dalle medie (solo sul mese)`).
+
+---
+
 ## [v2.3.2] — 30 Dicembre 2026
 ### Fix Media Mensile Bollette Plurimensili (Pro-Rata)
 - **Ripartizione automatica per mesi coperti:** le bollette con `billingPeriodMonths > 1` (es. bimestrali) vengono ripartite pro-rata sui mesi coperti nel calcolo delle medie, nella serie 12 mesi e nel riepilogo utenze (es. `434,96 €` su 2 mesi → `217,48 €/mese`), lasciando intatto l'importo effettivo pagato nel popup puntuale del mese.

@@ -112,7 +112,7 @@ export async function exportSpeseExcel(
       currencyCell(summary.fixedExpenseMonthly * 12, { color: '#be123c' }),
     ],
     [
-      { type: String, value: 'Uscite occasionali / utenze (media)' },
+      { type: String, value: 'Utenze / Bollette (media)' },
       currencyCell(summary.occasionalExpenseMonthlyAvg, { color: '#be123c' }),
       currencyCell(summary.occasionalExpenseMonthlyAvg * 12, { color: '#be123c' }),
     ],
@@ -125,11 +125,6 @@ export async function exportSpeseExcel(
       { type: String, value: 'Entrate fisse (attive)' },
       currencyCell(summary.fixedIncomeMonthly, { color: '#047857' }),
       currencyCell(summary.fixedIncomeMonthly * 12, { color: '#047857' }),
-    ],
-    [
-      { type: String, value: 'Entrate occasionali (media)' },
-      currencyCell(summary.occasionalIncomeMonthlyAvg, { color: '#047857' }),
-      currencyCell(summary.occasionalIncomeMonthlyAvg * 12, { color: '#047857' }),
     ],
     [
       { type: String, value: 'TOTALE ENTRATE MEDIE', fontWeight: 'bold', backgroundColor: TOTAL_BG },
