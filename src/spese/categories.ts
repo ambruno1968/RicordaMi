@@ -172,3 +172,64 @@ export function getCategoryMeta(id: string): SpeseCategoryMeta {
 export function isUtilityCategory(categoryId: string): boolean {
   return UTILITY_CATEGORY_IDS.includes(categoryId)
 }
+
+const SHORT_CATEGORY_LABELS: Record<string, string> = {
+  luce: 'Luce',
+  gas: 'Gas',
+  acqua: 'Acqua',
+  telefonia: 'Internet',
+  rifiuti: 'TARI',
+  condominio: 'Condominio',
+  casa: 'Casa',
+  abbonamenti: 'Abbonamenti',
+  assicurazioni: 'Assicurazioni',
+  tasse: 'Tasse',
+  auto: 'Auto',
+  salute: 'Salute',
+  manutenzione: 'Manutenzione',
+  spesa: 'Varie',
+  altro_uscita: 'Altro',
+}
+
+export function getShortCategoryLabel(id: string): string {
+  return SHORT_CATEGORY_LABELS[id] || getCategoryMeta(id).label
+}
+
+export function getEntryCategories(entry: { category: string; categories?: string[] }): string[] {
+  const raw =
+    Array.isArray(entry.categories) && entry.categories.length > 0
+      ? entry.categories
+      : [entry.category]
+  const clean = Array.from(
+    new Set(raw.filter((c) => typeof c === 'string' && c.trim().length > 0).map((c) => c.trim()))
+  )
+  return clean.length > 0 ? clean : [entry.category]
+}
+
+export function getEntryCategoryGroupKey(entry: {
+  category: string
+  categories?: string[]
+}): string {
+  const cats = getEntryCategories(entry)
+  return cats.length === 1 ? cats[0] : [...cats].sort().join('+')
+}
+
+export function getCategoryGroupLabel(groupKey: string): string {
+  const parts = groupKey.split('+').filter(Boolean)
+  if (parts.length <= 1) return getCategoryMeta(groupKey).label
+  return parts.map(getShortCategoryLabel).join(' + ')
+}
+
+export function getCategoryGroupColor(groupKey: string): string {
+  const first = groupKey.split('+')[0] || groupKey
+  return getCategoryMeta(first).color
+}
+
+export function entryHasUtilityCategory(entry: {
+  category: string
+  categories?: string[]
+  isUtility?: boolean
+}): boolean {
+  if (entry.isUtility) return true
+  return getEntryCategories(entry).some(isUtilityCategory)
+}

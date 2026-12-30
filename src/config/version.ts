@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.2.0'
+export const APP_VERSION = 'v2.3.0'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.2.0',
+  version: '2.3.0',
   releaseDate: '30 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,19 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.3.0',
+    date: '30/12/2026',
+    title: 'Spese: Excel (.xlsx), Multiselezione Utenze, Dettaglio Mensile & Cambio Anno',
+    type: 'minor',
+    changes: [
+      'Sostituito l\'export CSV con esportazione nativa Excel (.xlsx) a 3 fogli: Riepilogo, Fisse e Ricorrenti, Utenze e Occasionali.',
+      'Aggiunta la multiselezione nei preset utenze (es. Luce + Gas come bolletta unica) con raggruppamento senza doppi conteggi.',
+      'Aggiunto il modale Situazione puntuale del mese cliccando qualsiasi mese nel grafico Andamento mensile (no medie, navigazione ←/→ e promemoria fisse non mensili).',
+      'Barra titolo Spese & Bilancio resa più sottile con solo titolo e orario sync nel menù ⋮.',
+      'Aggiornamento automatico dell\'anno selezionato al primo accesso di un nuovo anno solare, mantenendo lo storico consultabile.',
+    ],
+  },
   {
     version: '2.2.0',
     date: '30/12/2026',

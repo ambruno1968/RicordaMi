@@ -5,9 +5,7 @@ import type {
   SpeseExportPayload,
   SpeseSettings,
 } from './types.ts'
-import { FREQUENCY_MONTHS_MAP } from './types.ts'
-import { getCategoryMeta } from './categories.ts'
-import { getMonthlyEquivalent, todayIsoDate } from './calculations.ts'
+import { todayIsoDate } from './calculations.ts'
 
 // Archivio ESCLUSIVAMENTE su Google Drive in AppRicordami/Archivio_Spese/_spese_data.json
 // Nessun dato viene memorizzato in IndexedDB o localStorage.
@@ -34,19 +32,37 @@ export function getDefaultSpeseSettings(): SpeseSettings {
   }
 }
 
-function normalizeSettings(raw?: Partial<SpeseSettings> | null): SpeseSettings {
+function normalizeSettings(
+  raw?: Partial<SpeseSettings> | null,
+  lastExportedAt?: string | null
+): SpeseSettings {
   const fallback = getDefaultSpeseSettings()
   if (!raw || typeof raw !== 'object') return fallback
   const validPeriods = new Set(['3m', '6m', '12m', 'year', 'all'])
+  const currentYear = new Date().getFullYear()
+  const exportedYear =
+    typeof lastExportedAt === 'string' && /^\d{4}/.test(lastExportedAt)
+      ? Number(lastExportedAt.slice(0, 4))
+      : null
+  const isValidSavedYear =
+    typeof raw.selectedYear === 'number' && raw.selectedYear >= 2000 && raw.selectedYear <= 2100
+
+  // Se l'ultimo salvataggio risale a un anno precedente, al primo accesso del nuovo anno
+  // avanza automaticamente all'anno corrente (mantenendo selezionabili gli anni passati).
+  const isNewYearRollover = exportedYear === null || exportedYear < currentYear
+  const resolvedYear =
+    isNewYearRollover && (!isValidSavedYear || (raw.selectedYear as number) < currentYear)
+      ? currentYear
+      : isValidSavedYear
+        ? (raw.selectedYear as number)
+        : fallback.selectedYear
+
   return {
     averagePeriod:
       raw.averagePeriod && validPeriods.has(raw.averagePeriod)
         ? raw.averagePeriod
         : fallback.averagePeriod,
-    selectedYear:
-      typeof raw.selectedYear === 'number' && raw.selectedYear >= 2000 && raw.selectedYear <= 2100
-        ? raw.selectedYear
-        : fallback.selectedYear,
+    selectedYear: resolvedYear,
   }
 }
 
@@ -249,7 +265,7 @@ export const speseStorage = {
     return {
       recurring: normalized.recurring,
       occasional: normalized.occasional,
-      settings: normalizeSettings(parsedMeta.settings),
+      settings: normalizeSettings(parsedMeta.settings, parsedMeta.exportedAt),
       updatedAt: parsedMeta.exportedAt,
       fileId,
       folderId,
@@ -305,79 +321,6 @@ export function exportSpeseJson(
   triggerDownload(blob, `ricordami-spese-${todayIsoDate()}.json`)
 }
 
-function escapeCsvCell(value: string | number | boolean | undefined): string {
-  const str = String(value ?? '')
-  if (/[;"\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`
-  }
-  return str
-}
-
-export function exportSpeseCsv(
-  recurring: RecurringItem[],
-  occasional: OccasionalEntry[]
-): void {
-  const headers = [
-    'Sezione',
-    'Tipo',
-    'Nome',
-    'Categoria',
-    'Importo (EUR)',
-    'Frequenza / Data',
-    'Quota Mensile Eq. (EUR)',
-    'Utenza',
-    'Stato',
-    'Note',
-  ]
-  const rows: string[] = [headers.join(';')]
-
-  for (const r of recurring) {
-    const monthly = getMonthlyEquivalent(r)
-    rows.push(
-      [
-        'Fissa',
-        r.type === 'income' ? 'Entrata' : 'Uscita',
-        r.name,
-        getCategoryMeta(r.category).label,
-        r.amount.toFixed(2).replace('.', ','),
-        `${r.frequency} (${FREQUENCY_MONTHS_MAP[r.frequency]}m)${r.dueDay ? ` gg.${r.dueDay}` : ''}`,
-        monthly.toFixed(2).replace('.', ','),
-        'No',
-        r.active ? 'Attiva' : 'Sospesa',
-        r.note || '',
-      ]
-        .map(escapeCsvCell)
-        .join(';')
-    )
-  }
-
-  const sortedOcc = [...occasional].sort((a, b) => (b.date || '').localeCompare(a.date || ''))
-  for (const e of sortedOcc) {
-    rows.push(
-      [
-        'Occasionale',
-        e.type === 'income' ? 'Entrata' : 'Uscita',
-        e.name,
-        getCategoryMeta(e.category).label,
-        e.amount.toFixed(2).replace('.', ','),
-        e.date,
-        '',
-        e.isUtility ? 'Si' : 'No',
-        'Registrata',
-        e.note || '',
-      ]
-        .map(escapeCsvCell)
-        .join(';')
-    )
-  }
-
-  // BOM UTF-8 per apertura corretta in Excel italiano
-  const blob = new Blob(['\uFEFF' + rows.join('\r\n')], {
-    type: 'text/csv;charset=utf-8',
-  })
-  triggerDownload(blob, `ricordami-spese-${todayIsoDate()}.csv`)
-}
-
 export function parseSpeseImportJson(rawText: string): {
   recurring: RecurringItem[]
   occasional: OccasionalEntry[]
@@ -421,25 +364,39 @@ export function parseSpeseImportJson(rawText: string): {
 
   const cleanOccasional: OccasionalEntry[] = occasional
     .filter((e) => e && typeof e.name === 'string' && Number.isFinite(Number(e.amount)))
-    .map((e) => ({
-      id: String(e.id || `occ_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`),
-      type: e.type === 'income' ? 'income' : 'expense',
-      name: e.name.trim(),
-      amount: Math.max(0, Number(e.amount)),
-      date:
-        typeof e.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(e.date)
-          ? e.date.slice(0, 10)
-          : todayIsoDate(),
-      category: String(e.category || (e.type === 'income' ? 'altro_entrata' : 'altro_uscita')),
-      isUtility: Boolean(e.isUtility),
-      billingPeriodMonths:
-        typeof e.billingPeriodMonths === 'number' && e.billingPeriodMonths >= 1
-          ? Math.round(e.billingPeriodMonths)
-          : undefined,
-      note: typeof e.note === 'string' && e.note.trim() ? e.note.trim() : undefined,
-      createdAt: e.createdAt || nowIso,
-      updatedAt: e.updatedAt || nowIso,
-    }))
+    .map((e) => {
+      const fallbackCat = String(e.category || (e.type === 'income' ? 'altro_entrata' : 'altro_uscita'))
+      const cleanCats = Array.isArray(e.categories)
+        ? Array.from(
+            new Set(
+              e.categories
+                .filter((c) => typeof c === 'string' && c.trim().length > 0)
+                .map((c) => c.trim())
+            )
+          )
+        : []
+      const primaryCat = cleanCats[0] || fallbackCat
+      return {
+        id: String(e.id || `occ_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`),
+        type: e.type === 'income' ? 'income' : 'expense',
+        name: e.name.trim(),
+        amount: Math.max(0, Number(e.amount)),
+        date:
+          typeof e.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(e.date)
+            ? e.date.slice(0, 10)
+            : todayIsoDate(),
+        category: primaryCat,
+        ...(cleanCats.length > 1 ? { categories: cleanCats } : {}),
+        isUtility: Boolean(e.isUtility),
+        billingPeriodMonths:
+          typeof e.billingPeriodMonths === 'number' && e.billingPeriodMonths >= 1
+            ? Math.round(e.billingPeriodMonths)
+            : undefined,
+        note: typeof e.note === 'string' && e.note.trim() ? e.note.trim() : undefined,
+        createdAt: e.createdAt || nowIso,
+        updatedAt: e.updatedAt || nowIso,
+      }
+    })
 
   return { recurring: cleanRecurring, occasional: cleanOccasional }
 }

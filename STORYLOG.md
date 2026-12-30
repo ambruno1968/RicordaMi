@@ -7,6 +7,16 @@
 
 ---
 
+## [v2.3.0] — 30 Dicembre 2026
+### Spese: Export Excel (.xlsx), Bollette Uniche Multiselezione, Situazione Puntuale & Cambio Anno Automatico
+- **Esportazione solo Excel (`.xlsx`):** rimosso CSV e aggiunta generazione nativa multi-foglio (`Riepilogo`, `Fisse e Ricorrenti`, `Utenze e Occasionali`) tramite `write-excel-file/browser` con valuta `€`, date `dd/mm/yyyy` e totali.
+- **Multiselezione utenze (bolletta unica):** selezione multipla sui chip utenze (es. `Luce + Gas`) con titolo automatico dinamico e raggruppamento senza doppi conteggi nei grafici, nelle statistiche e nell'Excel.
+- **Situazione puntuale del mese:** cliccando su un mese in *Andamento mensile* si apre `MonthDetailModal` con entrate, uscite e saldo effettivi (sole fisse mensili + movimenti del mese, nessuna media), frecce `←`/`→`, modifica rapida e promemoria separato per fisse non mensili.
+- **Barra titolo compatta:** header di `Spese & Bilancio` ridotto al solo titolo, con orario ultimo aggiornamento spostato nel menù `⋮`.
+- **Cambio anno automatico:** al primo accesso di un nuovo anno `selectedYear` avanza automaticamente all'anno corrente, mantenendo sempre selezionabili gli anni precedenti per consultare lo storico.
+
+---
+
 ## [v2.2.0] — 30 Dicembre 2026
 ### Nuova Sezione Isolata "Spese & Bilancio" (Solo Google Drive)
 - **Nuovo modulo indipendente `src/spese/`:** aggiunta la scheda **Spese** nel menù desktop e mobile (`grid-cols-7`) con code-splitting dedicato, senza interferire con le altre sezioni dell'app.

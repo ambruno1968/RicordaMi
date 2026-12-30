@@ -1,47 +1,71 @@
 import React, { useState, useEffect } from 'react'
 import { X, Zap, Trash2, Check } from 'lucide-react'
 import type { EntryType, OccasionalEntry } from './types.ts'
-import { getCategoriesForType, isUtilityCategory } from './categories.ts'
+import {
+  getCategoriesForType,
+  getEntryCategories,
+  getShortCategoryLabel,
+  isUtilityCategory,
+} from './categories.ts'
 import { parseItalianAmount, todayIsoDate } from './calculations.ts'
 
 interface OccasionalModalProps {
   entry: OccasionalEntry | null
   defaultType?: EntryType
   defaultUtility?: boolean
+  defaultDate?: string
   onClose: () => void
   onSave: (entry: OccasionalEntry) => Promise<void> | void
   onDelete?: (id: string) => Promise<void> | void
 }
 
 const UTILITY_QUICK_PRESETS = [
-  { label: 'Luce', category: 'luce', name: 'Bolletta Luce' },
-  { label: 'Gas', category: 'gas', name: 'Bolletta Gas' },
-  { label: 'Acqua', category: 'acqua', name: 'Bolletta Acqua' },
-  { label: 'Internet', category: 'telefonia', name: 'Bolletta Internet / Telefonia' },
-  { label: 'TARI', category: 'rifiuti', name: 'Bolletta TARI' },
-  { label: 'Condominio', category: 'condominio', name: 'Quota Condominio' },
+  { label: 'Luce', category: 'luce' },
+  { label: 'Gas', category: 'gas' },
+  { label: 'Acqua', category: 'acqua' },
+  { label: 'Internet', category: 'telefonia' },
+  { label: 'TARI', category: 'rifiuti' },
+  { label: 'Condominio', category: 'condominio' },
 ]
+
+function buildUtilityAutoName(selectedCats: string[]): string {
+  const ordered = UTILITY_QUICK_PRESETS.map((p) => p.category).filter((id) =>
+    selectedCats.includes(id)
+  )
+  const rest = selectedCats.filter((id) => !ordered.includes(id))
+  const finalIds = [...ordered, ...rest]
+  if (finalIds.length === 0) return ''
+  if (finalIds.length === 1 && finalIds[0] === 'condominio') return 'Quota Condominio'
+  const labels = finalIds.map(getShortCategoryLabel)
+  return `Bolletta ${labels.join(' + ')}`
+}
 
 export const OccasionalModal: React.FC<OccasionalModalProps> = ({
   entry,
   defaultType = 'expense',
   defaultUtility = false,
+  defaultDate,
   onClose,
   onSave,
   onDelete,
 }) => {
+  const initialCategory =
+    entry?.category ??
+    (defaultType === 'income' ? 'rimborso' : defaultUtility ? 'luce' : 'manutenzione')
+  const initialCategories = entry ? getEntryCategories(entry) : [initialCategory]
+
   const [type, setType] = useState<EntryType>(entry?.type ?? defaultType)
   const [name, setName] = useState(entry?.name ?? '')
+  const [autoNameDirty, setAutoNameDirty] = useState<boolean>(Boolean(entry))
   const [amountStr, setAmountStr] = useState(
     entry ? entry.amount.toFixed(2).replace('.', ',') : ''
   )
-  const [date, setDate] = useState(entry?.date ?? todayIsoDate())
-  const [category, setCategory] = useState(
-    entry?.category ??
-      (defaultType === 'income' ? 'rimborso' : defaultUtility ? 'luce' : 'manutenzione')
-  )
+  const [date, setDate] = useState(entry?.date ?? defaultDate ?? todayIsoDate())
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(initialCategories)
   const [isUtility, setIsUtility] = useState<boolean>(
-    entry ? Boolean(entry.isUtility) : defaultType === 'expense' && defaultUtility
+    entry
+      ? Boolean(entry.isUtility || initialCategories.some(isUtilityCategory))
+      : defaultType === 'expense' && defaultUtility
   )
   const [billingMonthsStr, setBillingMonthsStr] = useState(
     entry?.billingPeriodMonths ? String(entry.billingPeriodMonths) : ''
@@ -59,23 +83,53 @@ export const OccasionalModal: React.FC<OccasionalModalProps> = ({
   }, [onClose])
 
   const categories = getCategoriesForType(type)
+  const primaryCategory = selectedCategories[0] || categories[0].id
+  const hasMultipleSelected = selectedCategories.length > 1
 
   function handleTypeChange(nextType: EntryType) {
     setType(nextType)
     const nextCats = getCategoriesForType(nextType)
-    if (!nextCats.some((c) => c.id === category)) {
+    const validCurrent = selectedCategories.filter((id) => nextCats.some((c) => c.id === id))
+    if (validCurrent.length === 0) {
       const nextCat = nextCats[0].id
-      setCategory(nextCat)
+      setSelectedCategories([nextCat])
       setIsUtility(nextType === 'expense' && isUtilityCategory(nextCat))
-    } else if (nextType === 'income') {
-      setIsUtility(false)
+    } else {
+      setSelectedCategories(validCurrent)
+      if (nextType === 'income') setIsUtility(false)
     }
   }
 
-  function handleCategoryChange(nextCat: string) {
-    setCategory(nextCat)
+  function handleSingleCategoryChange(nextCat: string) {
+    setSelectedCategories([nextCat])
     if (type === 'expense' && isUtilityCategory(nextCat)) {
       setIsUtility(true)
+    }
+  }
+
+  function handleToggleUtilityPreset(catId: string) {
+    const onlyUtilities = selectedCategories.filter(isUtilityCategory)
+    const isAlreadySelected = onlyUtilities.includes(catId)
+
+    let next: string[]
+    if (isAlreadySelected) {
+      next = onlyUtilities.filter((id) => id !== catId)
+      if (next.length === 0) {
+        // Mantiene almeno una voce selezionata se è l'ultima
+        return
+      }
+    } else {
+      next = [...onlyUtilities, catId]
+    }
+
+    // Ordine coerente con i chip (es. Luce + Gas invece di Gas + Luce)
+    const ordered = UTILITY_QUICK_PRESETS.map((p) => p.category).filter((id) => next.includes(id))
+    const finalSelection = ordered.length > 0 ? ordered : next
+
+    setSelectedCategories(finalSelection)
+    setIsUtility(true)
+    if (!autoNameDirty || !name.trim() || name.startsWith('Bolletta ') || name === 'Quota Condominio') {
+      setName(buildUtilityAutoName(finalSelection))
     }
   }
 
@@ -84,7 +138,7 @@ export const OccasionalModal: React.FC<OccasionalModalProps> = ({
     setError(null)
     const trimmedName = name.trim()
     if (!trimmedName) {
-      setError('Inserisci una descrizione (es. Bolletta Luce, Tagliando auto, Rimborso).')
+      setError('Inserisci una descrizione (es. Bolletta Luce + Gas, Tagliando auto, Rimborso).')
       return
     }
     const parsedAmount = parseItalianAmount(amountStr)
@@ -105,6 +159,8 @@ export const OccasionalModal: React.FC<OccasionalModalProps> = ({
       }
     }
 
+    const finalCategories =
+      selectedCategories.length > 0 ? selectedCategories : [primaryCategory]
     const nowIso = new Date().toISOString()
     const payload: OccasionalEntry = {
       id: entry?.id ?? `occ_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -112,7 +168,8 @@ export const OccasionalModal: React.FC<OccasionalModalProps> = ({
       name: trimmedName,
       amount: Math.round(parsedAmount * 100) / 100,
       date,
-      category,
+      category: finalCategories[0],
+      categories: finalCategories.length > 1 ? finalCategories : undefined,
       isUtility: type === 'expense' ? isUtility : false,
       billingPeriodMonths: type === 'expense' && isUtility ? billingPeriodMonths : undefined,
       note: note.trim() || undefined,
@@ -181,33 +238,39 @@ export const OccasionalModal: React.FC<OccasionalModalProps> = ({
             </button>
           </div>
 
-          {/* Preset rapidi utenze (solo per nuova uscita) */}
-          {!entry && type === 'expense' && (
+          {/* Preset rapidi utenze — multi-selezione (es. Luce + Gas bolletta unica) */}
+          {type === 'expense' && (
             <div className="space-y-1.5">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-                Scelta rapida utenze
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Scelta rapida utenze (multiselezione)
+                </p>
+                {hasMultipleSelected && (
+                  <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                    Bolletta unica ({selectedCategories.length})
+                  </span>
+                )}
+              </div>
               <div className="flex flex-wrap gap-1.5">
-                {UTILITY_QUICK_PRESETS.map((p) => (
-                  <button
-                    key={p.category}
-                    type="button"
-                    onClick={() => {
-                      setCategory(p.category)
-                      setIsUtility(true)
-                      if (!name.trim() || UTILITY_QUICK_PRESETS.some((x) => x.name === name.trim())) {
-                        setName(p.name)
-                      }
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
-                      category === p.category && isUtility
-                        ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200'
-                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
+                {UTILITY_QUICK_PRESETS.map((p) => {
+                  const isActive = isUtility && selectedCategories.includes(p.category)
+                  return (
+                    <button
+                      key={p.category}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => handleToggleUtilityPreset(p.category)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                        isActive
+                          ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-400 dark:border-amber-600 text-amber-900 dark:text-amber-200 shadow-2xs'
+                          : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      {isActive && <Check className="w-3 h-3 shrink-0" />}
+                      <span>{p.label}</span>
+                    </button>
+                  )
+                })}
               </div>
             </div>
           )}
@@ -220,11 +283,14 @@ export const OccasionalModal: React.FC<OccasionalModalProps> = ({
             <input
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value)
+                setAutoNameDirty(true)
+              }}
               placeholder={
                 type === 'income'
                   ? 'es. Rimborso 730, Vendita usato, Bonus'
-                  : 'es. Bolletta Luce bimestrale, Riparazione caldaia'
+                  : 'es. Bolletta Luce + Gas, Riparazione caldaia'
               }
               autoFocus
               className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-cyan-500"
@@ -263,19 +329,34 @@ export const OccasionalModal: React.FC<OccasionalModalProps> = ({
           {/* Categoria */}
           <div className="space-y-1">
             <label className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Categoria
+              {hasMultipleSelected ? 'Categorie selezionate (bolletta unica)' : 'Categoria'}
             </label>
-            <select
-              value={category}
-              onChange={(e) => handleCategoryChange(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white focus:border-cyan-500"
-            >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+            {hasMultipleSelected ? (
+              <div className="w-full px-3.5 py-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="font-extrabold text-amber-900 dark:text-amber-200">
+                  {selectedCategories.map(getShortCategoryLabel).join(' + ')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategories([selectedCategories[0]])}
+                  className="text-xs font-bold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
+                >
+                  Torna a singola
+                </button>
+              </div>
+            ) : (
+              <select
+                value={primaryCategory}
+                onChange={(e) => handleSingleCategoryChange(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white focus:border-cyan-500"
+              >
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {/* Flag utenza + mesi coperti */}
@@ -283,7 +364,15 @@ export const OccasionalModal: React.FC<OccasionalModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
               <button
                 type="button"
-                onClick={() => setIsUtility((v) => !v)}
+                onClick={() => {
+                  setIsUtility((v) => {
+                    const next = !v
+                    if (!next && selectedCategories.length > 1) {
+                      setSelectedCategories([selectedCategories[0]])
+                    }
+                    return next
+                  })
+                }}
                 className={`sm:col-span-2 flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition cursor-pointer ${
                   isUtility
                     ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200'

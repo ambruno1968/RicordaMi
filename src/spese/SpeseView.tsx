@@ -36,7 +36,13 @@ import {
   type SpeseSettings,
   type SpeseSubTab,
 } from './types.ts'
-import { getCategoryMeta, isUtilityCategory } from './categories.ts'
+import {
+  entryHasUtilityCategory,
+  getCategoryGroupLabel,
+  getCategoryMeta,
+  getEntryCategories,
+  getEntryCategoryGroupKey,
+} from './categories.ts'
 import {
   computeCategoryBreakdown,
   computeMonthlySeries,
@@ -51,12 +57,12 @@ import {
 import {
   SPESE_DRIVE_FILENAME,
   SPESE_DRIVE_SUBFOLDER_NAME,
-  exportSpeseCsv,
   exportSpeseJson,
   getDefaultSpeseSettings,
   parseSpeseImportJson,
   speseStorage,
 } from './storage.ts'
+import { exportSpeseExcel } from './exportExcel.ts'
 import { createSampleSpeseData } from './sampleData.ts'
 import {
   CategoryBreakdownCard,
@@ -65,6 +71,7 @@ import {
 } from './SpeseSummaryCharts.tsx'
 import { RecurringModal } from './RecurringModal.tsx'
 import { OccasionalModal } from './OccasionalModal.tsx'
+import { MonthDetailModal } from './MonthDetailModal.tsx'
 
 export interface SpeseViewProps {
   isGoogleConnected?: boolean
@@ -140,6 +147,9 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
   const [editingOccasional, setEditingOccasional] = useState<OccasionalEntry | null>(null)
   const [defaultOccType, setDefaultOccType] = useState<EntryType>('expense')
   const [defaultOccUtility, setDefaultOccUtility] = useState(true)
+  const [defaultOccDate, setDefaultOccDate] = useState<string | undefined>(undefined)
+
+  const [selectedMonthYm, setSelectedMonthYm] = useState<string | null>(null)
 
   // Filtri Fisse
   const [recFilterType, setRecFilterType] = useState<'all' | EntryType>('all')
@@ -379,7 +389,7 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
         if (occYearFilter !== 'all' && (e.date || '').slice(0, 4) !== occYearFilter) {
           return false
         }
-        const util = Boolean(e.isUtility || isUtilityCategory(e.category))
+        const util = entryHasUtilityCategory(e)
         if (occFilterMode === 'utilities') return e.type === 'expense' && util
         if (occFilterMode === 'other_expense') return e.type === 'expense' && !util
         if (occFilterMode === 'income') return e.type === 'income'
@@ -387,10 +397,14 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
       })
       .filter((e) => {
         if (!q) return true
-        const catLabel = getCategoryMeta(e.category).label.toLowerCase()
+        const catLabels = getEntryCategories(e)
+          .map((id) => getCategoryMeta(id).label.toLowerCase())
+          .join(' ')
+        const groupLabel = getCategoryGroupLabel(getEntryCategoryGroupKey(e)).toLowerCase()
         return (
           e.name.toLowerCase().includes(q) ||
-          catLabel.includes(q) ||
+          catLabels.includes(q) ||
+          groupLabel.includes(q) ||
           (e.note || '').toLowerCase().includes(q)
         )
       })
@@ -529,18 +543,13 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
   if (!connected) {
     return (
       <div className="h-full min-h-0 overflow-y-auto overscroll-contain max-w-4xl w-full mx-auto space-y-4 pb-24 lg:pb-8 pr-0.5">
-        <div className="bg-gradient-to-r from-cyan-600 via-teal-600 to-emerald-600 dark:from-zinc-900 dark:via-cyan-950/90 dark:to-zinc-900 text-white px-5 py-4 rounded-2xl border border-cyan-500/40 dark:border-cyan-800/60 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-            <Wallet className="w-5 h-5 text-white" />
+        <div className="bg-gradient-to-r from-cyan-600 via-teal-600 to-emerald-600 dark:from-zinc-900 dark:via-cyan-950/90 dark:to-zinc-900 text-white px-4 py-2.5 rounded-2xl border border-cyan-500/40 dark:border-cyan-800/60 shadow-sm flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+            <Wallet className="w-4 h-4 text-white" />
           </div>
-          <div>
-            <h1 className="text-lg sm:text-2xl font-extrabold tracking-tight">
-              Spese &amp; Bilancio
-            </h1>
-            <p className="text-xs sm:text-sm text-cyan-50/90 font-medium">
-              Archiviazione esclusiva su Google Drive · AppRicordami / {SPESE_DRIVE_SUBFOLDER_NAME}
-            </p>
-          </div>
+          <h1 className="text-base sm:text-lg font-extrabold tracking-tight">
+            Spese &amp; Bilancio
+          </h1>
         </div>
 
         <div className="glass-panel rounded-3xl p-6 sm:p-10 text-center space-y-4">
@@ -589,40 +598,26 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
 
   return (
     <div className="h-full min-h-0 overflow-y-auto overscroll-contain max-w-6xl w-full mx-auto space-y-4 pb-24 lg:pb-8 pr-0.5">
-      {/* Header modulo Spese */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-cyan-600 via-teal-600 to-emerald-600 dark:from-zinc-900 dark:via-cyan-950/90 dark:to-zinc-900 text-white px-4 sm:px-5 py-4 rounded-2xl border border-cyan-500/40 dark:border-cyan-800/60 shadow-sm">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-            <Wallet className="w-5 h-5 text-white" />
+      {/* Header modulo Spese — compatto */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-cyan-600 via-teal-600 to-emerald-600 dark:from-zinc-900 dark:via-cyan-950/90 dark:to-zinc-900 text-white px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-2xl border border-cyan-500/40 dark:border-cyan-800/60 shadow-sm">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+            <Wallet className="w-4 h-4 text-white" />
           </div>
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-2xl font-extrabold tracking-tight truncate">
-              Spese &amp; Bilancio
-            </h1>
-            <p className="text-xs sm:text-sm text-cyan-50/90 font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="inline-flex items-center gap-1">
-                <Cloud className="w-3.5 h-3.5 shrink-0" />
-                Solo Google Drive · AppRicordami/{SPESE_DRIVE_SUBFOLDER_NAME}
-              </span>
-              {savingToDrive ? (
-                <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-white/20">
-                  Salvataggio su Drive...
-                </span>
-              ) : lastSyncedAt ? (
-                <span className="text-[11px] text-cyan-100/80">
-                  Agg. {formatSyncTime(lastSyncedAt)}
-                </span>
-              ) : null}
-            </p>
-          </div>
+          <h1 className="text-base sm:text-lg font-extrabold tracking-tight truncate">
+            Spese &amp; Bilancio
+          </h1>
+          {savingToDrive && (
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-white/90 shrink-0" />
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             disabled={syncing || savingToDrive}
             onClick={() => loadFromDrive({ showToast: true })}
-            className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 transition cursor-pointer disabled:opacity-60"
+            className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 transition cursor-pointer disabled:opacity-60"
             title="Ricarica dati da Google Drive"
             aria-label="Ricarica dati da Google Drive"
           >
@@ -637,7 +632,7 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
               setDefaultRecType('expense')
               setRecurringModalOpen(true)
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold transition cursor-pointer border border-white/25 disabled:opacity-60"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold transition cursor-pointer border border-white/25 disabled:opacity-60"
           >
             <Plus className="w-4 h-4" />
             <span>Fissa</span>
@@ -652,7 +647,7 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
               setDefaultOccUtility(true)
               setOccasionalModalOpen(true)
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-cyan-900 hover:bg-cyan-50 text-xs sm:text-sm font-extrabold transition cursor-pointer shadow-xs disabled:opacity-60"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white text-cyan-900 hover:bg-cyan-50 text-xs sm:text-sm font-extrabold transition cursor-pointer shadow-xs disabled:opacity-60"
           >
             <Plus className="w-4 h-4" />
             <span>Utenza / Spesa</span>
@@ -663,7 +658,7 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
             <button
               type="button"
               onClick={() => setIsMenuOpen((v) => !v)}
-              className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 transition cursor-pointer"
+              className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 transition cursor-pointer"
               title="Backup, esportazione e gestione dati Spese"
               aria-label="Opzioni dati Spese"
             >
@@ -675,10 +670,15 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
                 role="menu"
                 className="absolute right-0 mt-2 w-64 rounded-2xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden z-50"
               >
-                <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800">
+                <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                   <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
                     Drive: {SPESE_DRIVE_SUBFOLDER_NAME}
                   </p>
+                  {lastSyncedAt && (
+                    <span className="text-[10px] font-bold text-slate-400 tabular-nums">
+                      {formatSyncTime(lastSyncedAt)}
+                    </span>
+                  )}
                 </div>
                 <div className="p-1.5 space-y-0.5">
                   <button
@@ -711,15 +711,19 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => {
+                    onClick={async () => {
                       setIsMenuOpen(false)
-                      exportSpeseCsv(recurring, occasional)
-                      showNotice('File CSV (Excel) scaricato.')
+                      try {
+                        await exportSpeseExcel(recurring, occasional, settings)
+                        showNotice('File Excel (.xlsx) scaricato.')
+                      } catch (err: any) {
+                        showNotice(err?.message || 'Errore generazione file Excel.', 'err')
+                      }
                     }}
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                   >
                     <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <span>Esporta CSV (Excel)</span>
+                    <span>Esporta Excel (.xlsx)</span>
                   </button>
 
                   <button
@@ -1108,6 +1112,7 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
             year={settings.selectedYear}
             avgIncome={summary.totalIncomeMonthlyAvg}
             avgExpense={summary.totalExpenseMonthlyAvg}
+            onSelectMonth={(ym) => setSelectedMonthYm(ym)}
           />
 
           <UtilitiesSummaryCard
@@ -1433,8 +1438,9 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
 
                   <div className="space-y-2">
                     {group.entries.map((entry) => {
-                      const cat = getCategoryMeta(entry.category)
-                      const isUtil = Boolean(entry.isUtility || isUtilityCategory(entry.category))
+                      const entryCats = getEntryCategories(entry)
+                      const cat = getCategoryMeta(entryCats[0])
+                      const isUtil = entryHasUtilityCategory(entry)
                       return (
                         <div
                           key={entry.id}
@@ -1450,11 +1456,17 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
                                 <h4 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
                                   {entry.name}
                                 </h4>
-                                <span
-                                  className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${cat.badgeClass}`}
-                                >
-                                  {cat.label}
-                                </span>
+                                {entryCats.map((catId) => {
+                                  const meta = getCategoryMeta(catId)
+                                  return (
+                                    <span
+                                      key={catId}
+                                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${meta.badgeClass}`}
+                                    >
+                                      {meta.label}
+                                    </span>
+                                  )
+                                })}
                                 {isUtil && entry.type === 'expense' && (
                                   <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200">
                                     <Zap className="w-3 h-3" />
@@ -1535,14 +1547,42 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
         />
       )}
 
+      {selectedMonthYm && (
+        <MonthDetailModal
+          ym={selectedMonthYm}
+          recurring={recurring}
+          occasional={occasional}
+          onClose={() => setSelectedMonthYm(null)}
+          onChangeMonth={(nextYm) => setSelectedMonthYm(nextYm)}
+          onEditRecurring={(item) => {
+            setEditingRecurring(item)
+            setRecurringModalOpen(true)
+          }}
+          onEditOccasional={(entry) => {
+            setEditingOccasional(entry)
+            setDefaultOccDate(undefined)
+            setOccasionalModalOpen(true)
+          }}
+          onAddOccasionalInMonth={(ym) => {
+            setEditingOccasional(null)
+            setDefaultOccType('expense')
+            setDefaultOccUtility(true)
+            setDefaultOccDate(`${ym}-01`)
+            setOccasionalModalOpen(true)
+          }}
+        />
+      )}
+
       {occasionalModalOpen && (
         <OccasionalModal
           entry={editingOccasional}
           defaultType={defaultOccType}
           defaultUtility={defaultOccUtility}
+          defaultDate={defaultOccDate}
           onClose={() => {
             setOccasionalModalOpen(false)
             setEditingOccasional(null)
+            setDefaultOccDate(undefined)
           }}
           onSave={handleSaveOccasional}
           onDelete={handleDeleteOccasional}

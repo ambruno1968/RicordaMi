@@ -55,7 +55,8 @@ export interface OccasionalEntry {
   name: string
   amount: number
   date: string // YYYY-MM-DD
-  category: string
+  category: string // categoria primaria (compatibilità retroattiva)
+  categories?: string[] // multi-selezione opzionale (es. ['luce', 'gas'])
   isUtility?: boolean
   billingPeriodMonths?: number // opzionale: mesi coperti dalla bolletta (es. 2)
   note?: string

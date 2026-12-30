@@ -5,7 +5,12 @@ import {
   type OccasionalEntry,
   type RecurringItem,
 } from './types.ts'
-import { getCategoryMeta, isUtilityCategory } from './categories.ts'
+import {
+  entryHasUtilityCategory,
+  getCategoryGroupColor,
+  getCategoryGroupLabel,
+  getEntryCategoryGroupKey,
+} from './categories.ts'
 
 const IT_MONTHS_SHORT = [
   'Gen',
@@ -362,21 +367,21 @@ export function computeCategoryBreakdown(
 
   for (const e of window.entries) {
     if (e.type !== type) continue
-    const cur = map.get(e.category) || { fixed: 0, occ: 0 }
+    const key = getEntryCategoryGroupKey(e)
+    const cur = map.get(key) || { fixed: 0, occ: 0 }
     cur.occ += e.amount / window.divisorMonths
-    map.set(e.category, cur)
+    map.set(key, cur)
   }
 
   const totalAll = Array.from(map.values()).reduce((sum, v) => sum + v.fixed + v.occ, 0)
 
   return Array.from(map.entries())
     .map(([categoryId, v]) => {
-      const meta = getCategoryMeta(categoryId)
       const totalMonthly = v.fixed + v.occ
       return {
         categoryId,
-        label: meta.label,
-        color: meta.color,
+        label: getCategoryGroupLabel(categoryId),
+        color: getCategoryGroupColor(categoryId),
         fixedMonthly: v.fixed,
         occasionalMonthlyAvg: v.occ,
         totalMonthly,
@@ -406,25 +411,23 @@ export function computeUtilitiesStats(
 
   for (const e of window.entries) {
     if (e.type !== 'expense') continue
-    if (!(e.isUtility || isUtilityCategory(e.category))) continue
-    const cur = map.get(e.category) || { total: 0, count: 0 }
+    if (!entryHasUtilityCategory(e)) continue
+    const key = getEntryCategoryGroupKey(e)
+    const cur = map.get(key) || { total: 0, count: 0 }
     cur.total += e.amount
     cur.count += 1
-    map.set(e.category, cur)
+    map.set(key, cur)
   }
 
   const items = Array.from(map.entries())
-    .map(([categoryId, v]) => {
-      const meta = getCategoryMeta(categoryId)
-      return {
-        categoryId,
-        label: meta.label,
-        color: meta.color,
-        totalInWindow: v.total,
-        monthlyAvg: v.total / window.divisorMonths,
-        count: v.count,
-      }
-    })
+    .map(([categoryId, v]) => ({
+      categoryId,
+      label: getCategoryGroupLabel(categoryId),
+      color: getCategoryGroupColor(categoryId),
+      totalInWindow: v.total,
+      monthlyAvg: v.total / window.divisorMonths,
+      count: v.count,
+    }))
     .sort((a, b) => b.monthlyAvg - a.monthlyAvg)
 
   const totalInWindow = items.reduce((s, i) => s + i.totalInWindow, 0)

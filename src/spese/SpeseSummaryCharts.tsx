@@ -12,6 +12,7 @@ interface MonthlyChartProps {
   year: number
   avgIncome: number
   avgExpense: number
+  onSelectMonth?: (ym: string) => void
 }
 
 export const MonthlyBarChart: React.FC<MonthlyChartProps> = ({
@@ -19,6 +20,7 @@ export const MonthlyBarChart: React.FC<MonthlyChartProps> = ({
   year,
   avgIncome,
   avgExpense,
+  onSelectMonth,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
   const maxVal = Math.max(
@@ -85,7 +87,7 @@ export const MonthlyBarChart: React.FC<MonthlyChartProps> = ({
           </>
         ) : (
           <span className="text-slate-500 dark:text-slate-400">
-            Passa o tocca un mese per vedere il dettaglio (entrate, uscite e saldo).
+            Clicca un mese per aprire la <strong>situazione puntuale</strong> (entrate, uscite e movimenti effettivi, senza medie).
           </span>
         )}
       </div>
@@ -104,7 +106,11 @@ export const MonthlyBarChart: React.FC<MonthlyChartProps> = ({
                 onMouseEnter={() => setHoveredIdx(idx)}
                 onMouseLeave={() => setHoveredIdx(null)}
                 onFocus={() => setHoveredIdx(idx)}
-                onClick={() => setHoveredIdx(hoveredIdx === idx ? null : idx)}
+                onClick={() => {
+                  setHoveredIdx(idx)
+                  onSelectMonth?.(p.ym)
+                }}
+                title={`Apri situazione puntuale di ${p.label} ${year}`}
                 className={`flex flex-col items-center h-full justify-end gap-1.5 rounded-xl px-0.5 py-1 transition cursor-pointer ${
                   isActive ? 'bg-cyan-50/90 dark:bg-cyan-950/40 ring-1 ring-cyan-300/70' : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
                 }`}
