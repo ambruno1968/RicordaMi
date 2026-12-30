@@ -7,6 +7,12 @@
 
 ---
 
+## [v2.3.4] — 30 Dicembre 2026
+### Modifica Inline delle Annotazioni del Diario
+- **Pulsante modifica (`Pencil`) in `DiaryView`:** aggiunta la modifica inline di **titolo, descrizione, data, orario e categoria** su ogni annotazione manuale del Diario (con `Salva`, `Annulla` e tasto `Esc`), sincronizzata automaticamente con IndexedDB e Google Drive.
+
+---
+
 ## [v2.3.3] — 30 Dicembre 2026
 ### Spese: Medie Legate alla Spunta "Utenza / Bolletta"
 - **Regola esplicita tramite spunta:** solo le uscite con **"Segna come utenza / bolletta"** attiva (`isUtility === true`) entrano nelle medie statistiche (con ripartizione pro-rata per mesi coperti).

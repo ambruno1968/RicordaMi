@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.3.3'
+export const APP_VERSION = 'v2.3.4'
 
 export interface AppCredits {
   appName: string
@@ -24,7 +24,7 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.3.3',
+  version: '2.3.4',
   releaseDate: '30 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
@@ -35,6 +35,15 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.3.4',
+    date: '30/12/2026',
+    title: 'Modifica Inline delle Annotazioni del Diario',
+    type: 'patch',
+    changes: [
+      'Aggiunto il pulsante modifica (matita) accanto al cestino sulle annotazioni manuali del Diario per modificare titolo, descrizione, data, orario e categoria direttamente inline.',
+    ],
+  },
   {
     version: '2.3.3',
     date: '30/12/2026',
