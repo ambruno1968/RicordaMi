@@ -75,7 +75,7 @@ function sameCategoryLists(a?: string[], b?: string[]): boolean {
 }
 
 export function App() {
-  const [currentView, setCurrentView] = useState<NavView>('calendar')
+  const [currentView, setCurrentView] = useState<NavView>('today')
   const [events, setEvents] = useState<AppCalendarEvent[]>([])
   const [tasks, setTasks] = useState<AppTaskItem[]>([])
   const [notes, setNotes] = useState<AppNoteItem[]>([])
@@ -200,11 +200,20 @@ export function App() {
   const loadInFlightPromiseRef = useRef<Promise<void> | null>(null)
   const taskMutationSeqRef = useRef(0)
   const eventMutationSeqRef = useRef(0)
+  const eventsCloudLoadedRef = useRef(false)
+  const tasksCloudLoadedRef = useRef(false)
 
   async function hydrateFromLocalCache() {
     try {
       const snap = await api.getCachedSnapshot()
       setGoogleStatus(snap.status)
+      // Snapshot locale letto una sola volta all'avvio: non sovrascrive mai dati cloud o modifiche già avvenute
+      if (!eventsCloudLoadedRef.current && eventMutationSeqRef.current === 0 && snap.events.length > 0) {
+        setEvents(snap.events)
+      }
+      if (!tasksCloudLoadedRef.current && taskMutationSeqRef.current === 0 && snap.tasks.length > 0) {
+        setTasks(snap.tasks)
+      }
       setNotes(snap.notes)
       setDiaryEntries(snap.diaryEntries)
       setAttachments(snap.attachments)
@@ -272,11 +281,26 @@ export function App() {
         const fetchedAttachments = attachmentsRes.status === 'fulfilled' ? attachmentsRes.value : null
 
         setGoogleStatus(status)
-        if (fetchedEvents !== null && eventMutationSeqRef.current === startEventSeq) {
-          setEvents(fetchedEvents)
+        if (fetchedEvents !== null) {
+          eventsCloudLoadedRef.current = true
+          if (eventMutationSeqRef.current === startEventSeq) {
+            setEvents(fetchedEvents)
+            if (status.isGoogleConfigured) {
+              api.saveBootCacheEvents(fetchedEvents).catch(() => {})
+            }
+          }
         }
-        if (fetchedTasks !== null && taskMutationSeqRef.current === startTaskSeq) {
-          setTasks(fetchedTasks)
+        if (fetchedTasks !== null) {
+          tasksCloudLoadedRef.current = true
+          if (taskMutationSeqRef.current === startTaskSeq) {
+            setTasks(fetchedTasks)
+            if (status.isGoogleConfigured) {
+              api.saveBootCacheTasks(fetchedTasks).catch(() => {})
+            }
+          }
+        }
+        if (!status.isGoogleConfigured) {
+          api.clearBootCache().catch(() => {})
         }
         if (fetchedNotes !== null) {
           setNotes(fetchedNotes)
@@ -368,11 +392,19 @@ export function App() {
       const startEventSeq = eventMutationSeqRef.current
       try {
         const [evtsRes, tksRes] = await Promise.allSettled([api.getEvents(), api.getTasks()])
-        if (evtsRes.status === 'fulfilled' && eventMutationSeqRef.current === startEventSeq) {
-          setEvents(evtsRes.value)
+        if (evtsRes.status === 'fulfilled') {
+          eventsCloudLoadedRef.current = true
+          if (eventMutationSeqRef.current === startEventSeq) {
+            setEvents(evtsRes.value)
+            api.saveBootCacheEvents(evtsRes.value).catch(() => {})
+          }
         }
-        if (tksRes.status === 'fulfilled' && taskMutationSeqRef.current === startTaskSeq) {
-          setTasks(tksRes.value)
+        if (tksRes.status === 'fulfilled') {
+          tasksCloudLoadedRef.current = true
+          if (taskMutationSeqRef.current === startTaskSeq) {
+            setTasks(tksRes.value)
+            api.saveBootCacheTasks(tksRes.value).catch(() => {})
+          }
         }
       } catch {
         // fallback silenzioso

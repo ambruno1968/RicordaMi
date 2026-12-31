@@ -1,7 +1,7 @@
 // Configurazione Versione, Crediti e Storylog RicordaMi
 // Standard SemVer (Semantic Versioning 2.0.0)
 
-export const APP_VERSION = 'v2.4.1'
+export const APP_VERSION = 'v2.5.0'
 
 export interface AppCredits {
   appName: string
@@ -24,8 +24,8 @@ export interface StorylogEntry {
 
 export const APP_CREDITS: AppCredits = {
   appName: 'RicordaMi',
-  version: '2.4.1',
-  releaseDate: '30 Dicembre 2026',
+  version: '2.5.0',
+  releaseDate: '31 Dicembre 2026',
   developedBy: 'Bruno Astemio (bam@68)',
   organization: 'RicordaMi',
   description:
@@ -35,6 +35,18 @@ export const APP_CREDITS: AppCredits = {
 }
 
 export const APP_STORYLOG: StorylogEntry[] = [
+  {
+    version: '2.5.0',
+    date: '31/12/2026',
+    title: 'Snapshot Locale Solo all\'Avvio (bootCache), Scadenze Spese Fisse & Avvio su HOME',
+    type: 'minor',
+    changes: [
+      'Aggiunto uno snapshot locale bootCache (IndexedDB v4) letto una sola volta all\'avvio per Calendar, Task e Spese per evitare la schermata vuota in attesa del cloud; ad ogni risposta cloud i dati vengono sostituiti e la bootCache viene riscritta (mai usata come fallback o merge durante la sessione).',
+      'Spese Fisse: aggiunte date opzionali di inizio (decorrenza) e scadenza (fine conteggio) con calcolo mensile e storico accurati in Panoramica, grafico, Dettaglio mese ed export Excel/JSON.',
+      'Aggiunto il pulsante "Chiudi e crea nuova voce" sulle spese/entrate fisse attive per chiudere la voce precedente e crearne una nuova in modo atomico su Drive senza alterare i mesi passati, oltre al filtro stato (Attive / Scadute).',
+      'Impostata la vista iniziale predefinita sulla dashboard HOME (Oggi), mantenendo l\'apertura automatica del modale Scadenze quando ci sono impegni, task o file per domani.',
+    ],
+  },
   {
     version: '2.4.1',
     date: '30/12/2026',

@@ -18,6 +18,7 @@ import {
   Pause,
   Play,
   Copy,
+  ArrowRightLeft,
   Sparkles,
   Loader2,
   CheckCircle2,
@@ -55,6 +56,10 @@ import {
   getMonthlyEquivalent,
   getOccasionalCoveredMonths,
   getOccasionalMonthlyEquivalent,
+  isRecurringActiveOnDate,
+  isRecurringExpired,
+  isRecurringNotStarted,
+  todayIsoDate,
 } from './calculations.ts'
 import {
   SPESE_DRIVE_FILENAME,
@@ -135,6 +140,7 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
   const [activeTab, setActiveTab] = useState<SpeseSubTab>('overview')
 
   const settingsDirtyRef = useRef(false)
+  const cloudLoadedRef = useRef(false)
   const latestDataRef = useRef({ recurring, occasional, settings })
   useEffect(() => {
     latestDataRef.current = { recurring, occasional, settings }
@@ -143,6 +149,7 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
   // Modali
   const [recurringModalOpen, setRecurringModalOpen] = useState(false)
   const [editingRecurring, setEditingRecurring] = useState<RecurringItem | null>(null)
+  const [renewingRecurring, setRenewingRecurring] = useState<RecurringItem | null>(null)
   const [defaultRecType, setDefaultRecType] = useState<EntryType>('expense')
 
   const [occasionalModalOpen, setOccasionalModalOpen] = useState(false)
@@ -155,6 +162,7 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
 
   // Filtri Fisse
   const [recFilterType, setRecFilterType] = useState<'all' | EntryType>('all')
+  const [recFilterStatus, setRecFilterStatus] = useState<'all' | 'active' | 'expired'>('all')
   const [recSearch, setRecSearch] = useState('')
 
   // Filtri Occasionali / Utenze
@@ -193,11 +201,22 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
       setLoadError(null)
       try {
         const state = await speseStorage.loadAll()
+        cloudLoadedRef.current = true
         setRecurring(state.recurring)
         setOccasional(state.occasional)
         setSettings(state.settings)
         settingsDirtyRef.current = false
-        setLastSyncedAt(state.updatedAt || new Date().toISOString())
+        const syncTs = state.updatedAt || new Date().toISOString()
+        setLastSyncedAt(syncTs)
+        // Sovrascrive la bootCache locale con i dati freschi appena arrivati da Drive
+        speseStorage
+          .saveBootSnapshot({
+            recurring: state.recurring,
+            occasional: state.occasional,
+            settings: state.settings,
+            updatedAt: syncTs,
+          })
+          .catch(() => {})
         if (opts?.showToast) {
           showNotice('Dati Spese aggiornati da Google Drive.')
         }
@@ -215,7 +234,9 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
 
   useEffect(() => {
     if (!connected) {
+      cloudLoadedRef.current = false
       speseStorage.resetSessionCache()
+      speseStorage.clearBootSnapshot().catch(() => {})
       setRecurring([])
       setOccasional([])
       setLastSyncedAt(null)
@@ -223,7 +244,23 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
       setLoading(false)
       return
     }
-    loadFromDrive({ showInitialLoader: true })
+    let cancelled = false
+    // Lettura unica della bootCache all'apertura per evitare il vuoto durante l'attesa di Drive
+    speseStorage
+      .loadBootSnapshot()
+      .then((snap) => {
+        if (cancelled || cloudLoadedRef.current || !snap) return
+        setRecurring(snap.recurring)
+        setOccasional(snap.occasional)
+        setSettings(snap.settings)
+        if (snap.updatedAt) setLastSyncedAt(snap.updatedAt)
+        setLoading(false)
+      })
+      .catch(() => {})
+    loadFromDrive({ showInitialLoader: false })
+    return () => {
+      cancelled = true
+    }
   }, [connected, loadFromDrive])
 
   // Aggiornamento automatico al ritorno in primo piano
@@ -299,6 +336,14 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
     try {
       const savedAt = await speseStorage.saveAll(nextRecurring, nextOccasional, nextSettings)
       setLastSyncedAt(savedAt)
+      speseStorage
+        .saveBootSnapshot({
+          recurring: nextRecurring,
+          occasional: nextOccasional,
+          settings: nextSettings,
+          updatedAt: savedAt,
+        })
+        .catch(() => {})
       if (successMessage) showNotice(successMessage)
     } catch (err: any) {
       setRecurring(prevRecurring)
@@ -366,8 +411,24 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
   // Liste filtrate
   const filteredRecurring = useMemo(() => {
     const q = recSearch.trim().toLowerCase()
+    const todayIso = todayIsoDate()
+    const statusRank = (r: RecurringItem) => {
+      if (!r.active) return 3
+      if (isRecurringActiveOnDate(r, todayIso)) return 0
+      if (isRecurringNotStarted(r, todayIso)) return 1
+      return 2 // scaduta / chiusa
+    }
     return recurring
       .filter((r) => (recFilterType === 'all' ? true : r.type === recFilterType))
+      .filter((r) => {
+        if (recFilterStatus === 'active') {
+          return r.active && !isRecurringExpired(r, todayIso)
+        }
+        if (recFilterStatus === 'expired') {
+          return isRecurringExpired(r, todayIso)
+        }
+        return true
+      })
       .filter((r) => {
         if (!q) return true
         const catLabel = getCategoryMeta(r.category).label.toLowerCase()
@@ -378,11 +439,13 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
         )
       })
       .sort((a, b) => {
-        if (a.active !== b.active) return a.active ? -1 : 1
+        const ra = statusRank(a)
+        const rb = statusRank(b)
+        if (ra !== rb) return ra - rb
         if (a.type !== b.type) return a.type === 'expense' ? -1 : 1
         return getMonthlyEquivalent(b) - getMonthlyEquivalent(a)
       })
-  }, [recurring, recFilterType, recSearch])
+  }, [recurring, recFilterType, recFilterStatus, recSearch])
 
   const filteredOccasionalGroups = useMemo(() => {
     const q = occSearch.trim().toLowerCase()
@@ -443,6 +506,30 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
       occasional,
       settings,
       `Voce fissa "${item.name}" salvata su Drive.`
+    )
+  }
+
+  async function handleRenewRecurring(
+    oldItem: RecurringItem,
+    closeDate: string,
+    newItem: RecurringItem
+  ) {
+    const nowIso = new Date().toISOString()
+    const closedOld: RecurringItem = {
+      ...oldItem,
+      endDate: closeDate,
+      active: true, // resta attiva nello storico fino a closeDate
+      updatedAt: nowIso,
+    }
+    const nextRecurring = [
+      newItem,
+      ...recurring.map((r) => (r.id === oldItem.id ? closedOld : r)),
+    ]
+    await commitToDrive(
+      nextRecurring,
+      occasional,
+      settings,
+      `"${oldItem.name}" chiusa al ${formatDateIT(closeDate)} e nuova voce creata su Drive.`
     )
   }
 
@@ -1163,6 +1250,16 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
                   {f.label}
                 </button>
               ))}
+              <select
+                value={recFilterStatus}
+                onChange={(e) => setRecFilterStatus(e.target.value as 'all' | 'active' | 'expired')}
+                aria-label="Filtra per stato"
+                className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100"
+              >
+                <option value="all">Ogni stato</option>
+                <option value="active">Attive / future</option>
+                <option value="expired">Scadute / chiuse</option>
+              </select>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
@@ -1194,18 +1291,18 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs sm:text-sm">
             <div className="rounded-xl px-3.5 py-2.5 bg-rose-50/90 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/60 tabular-nums">
               <p className="text-[11px] font-bold text-rose-700/80 dark:text-rose-300/80">
-                Uscite fisse (attive)
+                Uscite fisse (attive oggi)
               </p>
               <p className="font-black text-rose-800 dark:text-rose-200">
-                {formatCurrency(summary.fixedExpenseMonthly)}/mese
+                {formatCurrency(summary.currentFixedExpenseMonthly)}/mese
               </p>
             </div>
             <div className="rounded-xl px-3.5 py-2.5 bg-emerald-50/90 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 tabular-nums">
               <p className="text-[11px] font-bold text-emerald-700/80 dark:text-emerald-300/80">
-                Entrate fisse (attive)
+                Entrate fisse (attive oggi)
               </p>
               <p className="font-black text-emerald-800 dark:text-emerald-200">
-                {formatCurrency(summary.fixedIncomeMonthly)}/mese
+                {formatCurrency(summary.currentFixedIncomeMonthly)}/mese
               </p>
             </div>
             <div className="col-span-2 sm:col-span-1 rounded-xl px-3.5 py-2.5 bg-cyan-50/90 dark:bg-cyan-950/30 border border-cyan-200/80 dark:border-cyan-900/60 tabular-nums">
@@ -1213,7 +1310,7 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
                 Saldo fisso mensile
               </p>
               <p className="font-black text-cyan-900 dark:text-cyan-100">
-                {formatCurrency(summary.fixedIncomeMonthly - summary.fixedExpenseMonthly, true)}
+                {formatCurrency(summary.currentFixedIncomeMonthly - summary.currentFixedExpenseMonthly, true)}
                 /mese
               </p>
             </div>
@@ -1230,11 +1327,13 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
                 const freqMeta = FREQUENCY_OPTIONS.find((f) => f.id === item.frequency)
                 const monthly = getMonthlyEquivalent(item)
                 const annual = getAnnualEquivalent(item)
+                const expired = isRecurringExpired(item)
+                const notStarted = isRecurringNotStarted(item)
                 return (
                   <div
                     key={item.id}
                     className={`glass-panel rounded-2xl px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition ${
-                      item.active ? '' : 'opacity-60'
+                      !item.active || expired ? 'opacity-65' : ''
                     }`}
                   >
                     <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -1257,10 +1356,22 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
                               Sospesa
                             </span>
                           )}
+                          {item.active && expired && (
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                              Scaduta
+                            </span>
+                          )}
+                          {item.active && notStarted && item.startDate && (
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300">
+                              Dal {formatDateIT(item.startDate)}
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                           {formatCurrency(item.amount)} {freqMeta?.shortLabel || ''}
-                          {item.dueDay ? ` · scadenza giorno ${item.dueDay}` : ''}
+                          {item.dueDay ? ` · giorno ${item.dueDay}` : ''}
+                          {item.startDate ? ` · dal ${formatDateIT(item.startDate)}` : ''}
+                          {item.endDate ? ` · fino al ${formatDateIT(item.endDate)}` : ''}
                           {item.note ? ` · ${item.note}` : ''}
                         </p>
                       </div>
@@ -1285,6 +1396,20 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
+                        {item.active && !expired && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingRecurring(null)
+                              setRenewingRecurring(item)
+                              setRecurringModalOpen(true)
+                            }}
+                            title="Chiudi questa voce e creane una nuova (preserva lo storico)"
+                            className="p-2 rounded-xl text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 transition cursor-pointer"
+                          >
+                            <ArrowRightLeft className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleToggleRecurringActive(item)}
@@ -1308,6 +1433,7 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
                         <button
                           type="button"
                           onClick={() => {
+                            setRenewingRecurring(null)
                             setEditingRecurring(item)
                             setRecurringModalOpen(true)
                           }}
@@ -1543,12 +1669,15 @@ export const SpeseView: React.FC<SpeseViewProps> = ({
       {recurringModalOpen && (
         <RecurringModal
           item={editingRecurring}
+          renewFrom={renewingRecurring}
           defaultType={defaultRecType}
           onClose={() => {
             setRecurringModalOpen(false)
             setEditingRecurring(null)
+            setRenewingRecurring(null)
           }}
           onSave={handleSaveRecurring}
+          onRenew={handleRenewRecurring}
           onDelete={handleDeleteRecurring}
         />
       )}

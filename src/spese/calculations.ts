@@ -87,6 +87,115 @@ export function getAnnualEquivalent(item: Pick<RecurringItem, 'amount' | 'freque
   return getMonthlyEquivalent(item) * 12
 }
 
+/**
+ * Restituisce true se la voce ricorrente è attiva e ricade nel mese YYYY-MM indicato
+ * (rispettando `startDate` di decorrenza e `endDate` di scadenza).
+ */
+export function isRecurringActiveInYm(
+  item: Pick<RecurringItem, 'active' | 'startDate' | 'endDate'>,
+  ym: string
+): boolean {
+  if (!item.active) return false
+  if (item.startDate && /^\d{4}-\d{2}/.test(item.startDate)) {
+    if (ym < item.startDate.slice(0, 7)) return false
+  }
+  if (item.endDate && /^\d{4}-\d{2}/.test(item.endDate)) {
+    if (ym > item.endDate.slice(0, 7)) return false
+  }
+  return true
+}
+
+/**
+ * Restituisce true se la voce ricorrente è attiva alla data specifica (YYYY-MM-DD, default oggi).
+ */
+export function isRecurringActiveOnDate(
+  item: Pick<RecurringItem, 'active' | 'startDate' | 'endDate'>,
+  isoDate = todayIsoDate()
+): boolean {
+  if (!item.active) return false
+  const day = isoDate.slice(0, 10)
+  if (item.startDate && /^\d{4}-\d{2}-\d{2}/.test(item.startDate)) {
+    if (day < item.startDate.slice(0, 10)) return false
+  }
+  if (item.endDate && /^\d{4}-\d{2}-\d{2}/.test(item.endDate)) {
+    if (day > item.endDate.slice(0, 10)) return false
+  }
+  return true
+}
+
+export function isRecurringExpired(
+  item: Pick<RecurringItem, 'endDate'>,
+  isoDate = todayIsoDate()
+): boolean {
+  if (!item.endDate || !/^\d{4}-\d{2}-\d{2}/.test(item.endDate)) return false
+  return item.endDate.slice(0, 10) < isoDate.slice(0, 10)
+}
+
+export function isRecurringNotStarted(
+  item: Pick<RecurringItem, 'startDate'>,
+  isoDate = todayIsoDate()
+): boolean {
+  if (!item.startDate || !/^\d{4}-\d{2}-\d{2}/.test(item.startDate)) return false
+  return item.startDate.slice(0, 10) > isoDate.slice(0, 10)
+}
+
+/**
+ * Restituisce il giorno precedente in formato YYYY-MM-DD (utile per chiudere una voce
+ * il giorno prima dell'inizio della nuova).
+ */
+export function previousIsoDate(isoDate: string): string {
+  const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number)
+  if (!y || !m || !d) return todayIsoDate()
+  const dt = new Date(y, m - 1, d - 1)
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+    dt.getDate()
+  ).padStart(2, '0')}`
+}
+
+/**
+ * Restituisce il giorno successivo in formato YYYY-MM-DD (utile per far partire la nuova
+ * voce il giorno dopo la chiusura della precedente).
+ */
+export function nextIsoDate(isoDate: string): string {
+  const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number)
+  if (!y || !m || !d) return todayIsoDate()
+  const dt = new Date(y, m - 1, d + 1)
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+    dt.getDate()
+  ).padStart(2, '0')}`
+}
+
+/**
+ * Restituisce il primo giorno del mese successivo in formato YYYY-MM-DD.
+ */
+export function firstDayOfNextMonthIso(referenceDate = new Date()): string {
+  const dt = new Date(referenceDate.getFullYear(), referenceDate.getMonth() + 1, 1)
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-01`
+}
+
+function getRecurringMonthlyWeight(
+  item: RecurringItem,
+  period: AveragePeriod,
+  selectedYear: number,
+  referenceDate = new Date()
+): number {
+  if (!item.active) return 0
+  const curYear = referenceDate.getFullYear()
+  if (period === 'year' && selectedYear !== curYear) {
+    let activeMonths = 0
+    for (let m = 1; m <= 12; m++) {
+      const ym = `${selectedYear}-${String(m).padStart(2, '0')}`
+      if (isRecurringActiveInYm(item, ym)) activeMonths += 1
+    }
+    return activeMonths / 12
+  }
+  const refIso = `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(referenceDate.getDate()).padStart(2, '0')}`
+  return isRecurringActiveOnDate(item, refIso) ? 1 : 0
+}
+
 export function getOccasionalCoveredMonths(
   entry: Pick<OccasionalEntry, 'billingPeriodMonths'>
 ): number {
@@ -251,6 +360,8 @@ export function getOccasionalWindow(
 export interface SpeseSummary {
   fixedIncomeMonthly: number
   fixedExpenseMonthly: number
+  currentFixedIncomeMonthly: number // fisse attive ad oggi (indipendente dall'anno selezionato)
+  currentFixedExpenseMonthly: number // fisse attive ad oggi (indipendente dall'anno selezionato)
   nonMonthlyFixedReserve: number // accantonamento mensile per spese fisse non mensili
   occasionalIncomeTotal: number
   occasionalExpenseTotal: number
@@ -275,25 +386,39 @@ export function computeSummary(
   period: AveragePeriod,
   selectedYear: number
 ): SpeseSummary {
-  const activeRecurring = recurring.filter((r) => r.active)
+  const now = new Date()
+  const todayIso = todayIsoDate()
 
   let fixedIncomeMonthly = 0
   let fixedExpenseMonthly = 0
+  let currentFixedIncomeMonthly = 0
+  let currentFixedExpenseMonthly = 0
   let nonMonthlyFixedReserve = 0
+  let activeRecurringCount = 0
 
-  for (const r of activeRecurring) {
+  for (const r of recurring) {
     const monthly = getMonthlyEquivalent(r)
+    const isActiveToday = isRecurringActiveOnDate(r, todayIso)
+    if (isActiveToday) {
+      if (r.type === 'income') currentFixedIncomeMonthly += monthly
+      else currentFixedExpenseMonthly += monthly
+    }
+
+    const weight = getRecurringMonthlyWeight(r, period, selectedYear, now)
+    if (weight <= 0) continue
+    activeRecurringCount += 1
+    const weightedMonthly = monthly * weight
     if (r.type === 'income') {
-      fixedIncomeMonthly += monthly
+      fixedIncomeMonthly += weightedMonthly
     } else {
-      fixedExpenseMonthly += monthly
+      fixedExpenseMonthly += weightedMonthly
       if (r.frequency !== 'mensile') {
-        nonMonthlyFixedReserve += monthly
+        nonMonthlyFixedReserve += weightedMonthly
       }
     }
   }
 
-  const window = getOccasionalWindow(occasional, period, selectedYear)
+  const window = getOccasionalWindow(occasional, period, selectedYear, now)
   // Solo le spese con spunta "Segna come utenza / bolletta" entrano nelle medie
   let occasionalExpenseTotal = 0
   for (const s of window.slices) {
@@ -313,6 +438,8 @@ export function computeSummary(
   return {
     fixedIncomeMonthly,
     fixedExpenseMonthly,
+    currentFixedIncomeMonthly,
+    currentFixedExpenseMonthly,
     nonMonthlyFixedReserve,
     occasionalIncomeTotal: 0,
     occasionalExpenseTotal,
@@ -326,7 +453,7 @@ export function computeSummary(
     annualNetProjection: netMonthlyAvg * 12,
     divisorMonths: window.divisorMonths,
     windowLabel: window.label,
-    activeRecurringCount: activeRecurring.length,
+    activeRecurringCount,
     windowOccasionalCount: window.entries.length,
     savingsRate,
   }
@@ -350,18 +477,23 @@ export function computeMonthlySeries(
   occasional: OccasionalEntry[],
   year: number
 ): MonthlySeriesPoint[] {
-  const activeRecurring = recurring.filter((r) => r.active)
-  const fixedIncome = activeRecurring
-    .filter((r) => r.type === 'income')
-    .reduce((acc, r) => acc + getMonthlyEquivalent(r), 0)
-  const fixedExpense = activeRecurring
-    .filter((r) => r.type === 'expense')
-    .reduce((acc, r) => acc + getMonthlyEquivalent(r), 0)
-
-  const buckets = Array.from({ length: 12 }, () => ({
-    occasionalIncome: 0,
-    occasionalExpense: 0,
-  }))
+  const buckets = Array.from({ length: 12 }, (_, idx) => {
+    const ym = `${year}-${String(idx + 1).padStart(2, '0')}`
+    let fixedIncome = 0
+    let fixedExpense = 0
+    for (const r of recurring) {
+      if (!isRecurringActiveInYm(r, ym)) continue
+      const monthly = getMonthlyEquivalent(r)
+      if (r.type === 'income') fixedIncome += monthly
+      else fixedExpense += monthly
+    }
+    return {
+      fixedIncome,
+      fixedExpense,
+      occasionalIncome: 0,
+      occasionalExpense: 0,
+    }
+  })
 
   // Grafico andamento mensile:
   // - Spese con spunta utenza/bolletta: ripartite pro-rata sui mesi coperti
@@ -389,14 +521,14 @@ export function computeMonthlySeries(
   }
 
   return buckets.map((b, idx) => {
-    const totalIncome = fixedIncome + b.occasionalIncome
-    const totalExpense = fixedExpense + b.occasionalExpense
+    const totalIncome = b.fixedIncome + b.occasionalIncome
+    const totalExpense = b.fixedExpense + b.occasionalExpense
     return {
       monthIndex: idx,
       label: IT_MONTHS_SHORT[idx],
       ym: `${year}-${String(idx + 1).padStart(2, '0')}`,
-      fixedIncome,
-      fixedExpense,
+      fixedIncome: b.fixedIncome,
+      fixedExpense: b.fixedExpense,
       occasionalIncome: b.occasionalIncome,
       occasionalExpense: b.occasionalExpense,
       totalIncome,
@@ -426,10 +558,13 @@ export function computeCategoryBreakdown(
   const map = new Map<string, { fixed: number; occ: number }>()
   const window = getOccasionalWindow(occasional, period, selectedYear)
 
+  const now = new Date()
   for (const r of recurring) {
-    if (!r.active || r.type !== type) continue
+    if (r.type !== type) continue
+    const weight = getRecurringMonthlyWeight(r, period, selectedYear, now)
+    if (weight <= 0) continue
     const cur = map.get(r.category) || { fixed: 0, occ: 0 }
-    cur.fixed += getMonthlyEquivalent(r)
+    cur.fixed += getMonthlyEquivalent(r) * weight
     map.set(r.category, cur)
   }
 

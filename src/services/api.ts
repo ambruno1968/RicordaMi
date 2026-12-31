@@ -83,6 +83,7 @@ export async function clearAppCaches(): Promise<void> {
 
   try {
     await localDB.clearCachedFiles()
+    await localDB.clearBootCache()
   } catch (e) {
     console.warn('[Cache Purge] Errore svuotamento file IndexedDB:', e)
   }
@@ -275,27 +276,49 @@ async function assignMissingDocNumbers(
 export const api = {
   /**
    * Snapshot istantaneo dalla cache locale per un avvio immediato dell'app.
-   * Calendario e attività NON sono inclusi: provengono esclusivamente dal cloud Google.
+   * Calendario e attività provengono da `bootCache` SOLO all'avvio iniziale:
+   * vengono poi sostituiti dai dati cloud e riscritti (mai usati come fallback o merge).
    */
   async getCachedSnapshot(): Promise<{
     status: GoogleStatus
+    events: AppCalendarEvent[]
+    tasks: AppTaskItem[]
     notes: AppNoteItem[]
     diaryEntries: AppDiaryEntry[]
     attachments: UploadedAttachment[]
   }> {
     const deletedAttachmentIds = getDeletedAttachmentIds()
-    const [notes, diaryEntries, rawAttachments] = await Promise.all([
+    const isConnected = googleClientSide.isConnected()
+    const [notes, diaryEntries, rawAttachments, bootEvents, bootTasks] = await Promise.all([
       localDB.getAllNotes().catch(() => [] as AppNoteItem[]),
       localDB.getAllDiaryEntries().catch(() => [] as AppDiaryEntry[]),
       localDB.getAllAttachments().catch(() => [] as UploadedAttachment[]),
+      isConnected ? localDB.getBootCache<AppCalendarEvent[]>('events') : Promise.resolve(null),
+      isConnected ? localDB.getBootCache<AppTaskItem[]>('tasks') : Promise.resolve(null),
     ])
 
     return {
       status: buildStatus(),
+      events: Array.isArray(bootEvents) ? bootEvents : [],
+      tasks: Array.isArray(bootTasks) ? bootTasks : [],
       notes,
       diaryEntries,
       attachments: rawAttachments.filter((f) => isRealAttachment(f) && !deletedAttachmentIds.has(f.id)),
     }
+  },
+
+  async saveBootCacheEvents(events: AppCalendarEvent[]): Promise<void> {
+    if (!googleClientSide.isConnected()) return
+    await localDB.setBootCache('events', events)
+  },
+
+  async saveBootCacheTasks(tasks: AppTaskItem[]): Promise<void> {
+    if (!googleClientSide.isConnected()) return
+    await localDB.setBootCache('tasks', tasks)
+  },
+
+  async clearBootCache(): Promise<void> {
+    await localDB.clearBootCache()
   },
 
   async getStatus(): Promise<GoogleStatus> {
@@ -304,6 +327,7 @@ export const api = {
 
   async disconnectGoogle(): Promise<boolean> {
     googleClientSide.signOut()
+    await localDB.clearBootCache().catch(() => {})
     return true
   },
 

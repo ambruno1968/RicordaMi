@@ -43,6 +43,8 @@ export interface RecurringItem {
   frequency: RecurrenceFrequency
   category: string
   dueDay?: number // 1..31
+  startDate?: string // YYYY-MM-DD opzionale (decorrenza: evita di alterare i mesi passati quando si crea una nuova voce)
+  endDate?: string // YYYY-MM-DD opzionale (scadenza: oltre questa data termina il conteggio)
   active: boolean
   note?: string
   createdAt: string

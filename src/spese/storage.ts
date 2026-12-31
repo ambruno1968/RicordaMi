@@ -1,4 +1,5 @@
 import { googleClientSide } from '../services/googleClientSide.ts'
+import { localDB } from '../services/db.ts'
 import type {
   OccasionalEntry,
   RecurringItem,
@@ -8,10 +9,19 @@ import type {
 import { todayIsoDate } from './calculations.ts'
 
 // Archivio ESCLUSIVAMENTE su Google Drive in AppRicordami/Archivio_Spese/_spese_data.json
-// Nessun dato viene memorizzato in IndexedDB o localStorage.
+// La bootCache locale in IndexedDB è letta una sola volta all'apertura per evitare il vuoto iniziale,
+// poi sostituita dai dati Drive e riscritta (mai usata come fallback o merge durante la sessione).
 export const SPESE_DRIVE_SUBFOLDER_NAME = 'Archivio_Spese'
 export const SPESE_DRIVE_FILENAME = '_spese_data.json'
 const SPESE_FOLDER_CACHE_KEY = 'ricordami_spese_folder_id'
+const SPESE_BOOT_CACHE_KEY = 'spese'
+
+export interface SpeseBootSnapshot {
+  recurring: RecurringItem[]
+  occasional: OccasionalEntry[]
+  settings: SpeseSettings
+  updatedAt?: string
+}
 
 let cachedFileId: string | null = null
 let writeQueue: Promise<void> = Promise.resolve()
@@ -213,6 +223,27 @@ export const speseStorage = {
     cachedFileId = null
   },
 
+  async loadBootSnapshot(): Promise<SpeseBootSnapshot | null> {
+    if (!googleClientSide.isConnected()) return null
+    const snap = await localDB.getBootCache<SpeseBootSnapshot>(SPESE_BOOT_CACHE_KEY)
+    if (!snap || !Array.isArray(snap.recurring) || !Array.isArray(snap.occasional)) return null
+    return {
+      recurring: snap.recurring,
+      occasional: snap.occasional,
+      settings: normalizeSettings(snap.settings, snap.updatedAt),
+      updatedAt: snap.updatedAt,
+    }
+  },
+
+  async saveBootSnapshot(snapshot: SpeseBootSnapshot): Promise<void> {
+    if (!googleClientSide.isConnected()) return
+    await localDB.setBootCache(SPESE_BOOT_CACHE_KEY, snapshot)
+  },
+
+  async clearBootSnapshot(): Promise<void> {
+    await localDB.deleteBootCache(SPESE_BOOT_CACHE_KEY)
+  },
+
   async loadAll(): Promise<SpeseCloudState> {
     ensureConnected()
     const folderId = await resolveSpeseFolderId()
@@ -356,6 +387,14 @@ export function parseSpeseImportJson(rawText: string): {
       category: String(r.category || (r.type === 'income' ? 'altro_entrata' : 'altro_uscita')),
       dueDay:
         typeof r.dueDay === 'number' && r.dueDay >= 1 && r.dueDay <= 31 ? r.dueDay : undefined,
+      startDate:
+        typeof r.startDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(r.startDate)
+          ? r.startDate.slice(0, 10)
+          : undefined,
+      endDate:
+        typeof r.endDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(r.endDate)
+          ? r.endDate.slice(0, 10)
+          : undefined,
       active: r.active !== false,
       note: typeof r.note === 'string' && r.note.trim() ? r.note.trim() : undefined,
       createdAt: r.createdAt || nowIso,

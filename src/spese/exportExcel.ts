@@ -16,6 +16,8 @@ import {
   computeSummary,
   getAnnualEquivalent,
   getMonthlyEquivalent,
+  isRecurringExpired,
+  isRecurringNotStarted,
   todayIsoDate,
 } from './calculations.ts'
 
@@ -211,12 +213,23 @@ export async function exportSpeseExcel(
       headerCell('Quota Mensile Eq.'),
       headerCell('Proiezione Annua'),
       headerCell('Giorno Scad.'),
+      headerCell('Inizio'),
+      headerCell('Fine / Scadenza'),
       headerCell('Stato'),
       headerCell('Note'),
     ],
     ...sortedRec.map<Row>((r) => {
       const monthly = getMonthlyEquivalent(r)
       const annual = getAnnualEquivalent(r)
+      const startObj = r.startDate ? parseIsoToLocalDate(r.startDate) : null
+      const endObj = r.endDate ? parseIsoToLocalDate(r.endDate) : null
+      const statusLabel = !r.active
+        ? 'Sospesa'
+        : isRecurringExpired(r)
+          ? 'Scaduta'
+          : isRecurringNotStarted(r)
+            ? 'In attesa'
+            : 'Attiva'
       return [
         {
           type: String,
@@ -232,7 +245,9 @@ export async function exportSpeseExcel(
         currencyCell(monthly, { bold: true }),
         currencyCell(annual),
         r.dueDay ? { type: Number, value: r.dueDay, align: 'center' } : null,
-        { type: String, value: r.active ? 'Attiva' : 'Sospesa' },
+        startObj ? { type: Date, value: startObj, format: 'dd/mm/yyyy' } : null,
+        endObj ? { type: Date, value: endObj, format: 'dd/mm/yyyy' } : null,
+        { type: String, value: statusLabel },
         { type: String, value: r.note || '' },
       ]
     }),
@@ -249,6 +264,8 @@ export async function exportSpeseExcel(
       null,
       null,
       null,
+      null,
+      null,
     ],
     [
       { type: String, value: 'TOTALI ATTIVE', fontWeight: 'bold', backgroundColor: TOTAL_BG },
@@ -259,6 +276,8 @@ export async function exportSpeseExcel(
       null,
       currencyCell(summary.fixedIncomeMonthly, { bold: true, bg: TOTAL_BG, color: '#065f46' }),
       currencyCell(summary.fixedIncomeMonthly * 12, { bold: true, bg: TOTAL_BG, color: '#065f46' }),
+      null,
+      null,
       null,
       null,
       null,
@@ -354,6 +373,8 @@ export async function exportSpeseExcel(
         { width: 18 },
         { width: 18 },
         { width: 13 },
+        { width: 14 },
+        { width: 16 },
         { width: 12 },
         { width: 30 },
       ],

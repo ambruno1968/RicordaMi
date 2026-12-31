@@ -16,6 +16,12 @@ interface AuthSessionRecord {
   updatedAt: number
 }
 
+interface BootCacheRecord {
+  key: string
+  data: unknown
+  savedAt: number
+}
+
 interface RicordaMiDB extends DBSchema {
   attachments: {
     key: string
@@ -37,13 +43,17 @@ interface RicordaMiDB extends DBSchema {
     key: string
     value: AppDiaryEntry
   }
+  bootCache: {
+    key: string
+    value: BootCacheRecord
+  }
 }
 
 let dbPromise: Promise<IDBPDatabase<RicordaMiDB>> | null = null
 
 function getDB() {
   if (!dbPromise) {
-    dbPromise = openDB<RicordaMiDB>('ricordami_pwa_db', 3, {
+    dbPromise = openDB<RicordaMiDB>('ricordami_pwa_db', 4, {
       upgrade(db) {
         // Rimuovi gli archivi locali obsoleti: calendario e attività sono solo cloud
         const rawDb = db as unknown as IDBDatabase
@@ -67,6 +77,10 @@ function getDB() {
         }
         if (!db.objectStoreNames.contains('diary')) {
           db.createObjectStore('diary', { keyPath: 'id' })
+        }
+        // Snapshot locale solo per l'avvio immediato (sovrascritto ad ogni sync cloud, mai usato come fallback)
+        if (!db.objectStoreNames.contains('bootCache')) {
+          db.createObjectStore('bootCache', { keyPath: 'key' })
         }
       },
     })
@@ -157,6 +171,37 @@ export const localDB = {
   async clearCachedFiles(): Promise<void> {
     const db = await getDB()
     await db.clear('cachedFiles')
+  },
+
+  // Snapshot locale solo per l'avvio istantaneo (letto una volta all'apertura, poi sostituito dal cloud)
+  async getBootCache<T>(key: string): Promise<T | null> {
+    try {
+      const db = await getDB()
+      const rec = await db.get('bootCache', key)
+      return rec ? (rec.data as T) : null
+    } catch {
+      return null
+    }
+  },
+  async setBootCache<T>(key: string, data: T): Promise<void> {
+    try {
+      const db = await getDB()
+      await db.put('bootCache', { key, data, savedAt: Date.now() })
+    } catch (e) {
+      console.warn('[DB] Errore salvataggio bootCache:', key, e)
+    }
+  },
+  async deleteBootCache(key: string): Promise<void> {
+    try {
+      const db = await getDB()
+      await db.delete('bootCache', key)
+    } catch {}
+  },
+  async clearBootCache(): Promise<void> {
+    try {
+      const db = await getDB()
+      await db.clear('bootCache')
+    } catch {}
   },
 
   // Persistenza sessione Account Google personale dell'utente in IndexedDB

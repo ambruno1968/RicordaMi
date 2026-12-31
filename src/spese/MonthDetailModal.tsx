@@ -23,7 +23,7 @@ import {
   getCategoryMeta,
   getEntryCategories,
 } from './categories.ts'
-import { formatCurrency, formatDateIT } from './calculations.ts'
+import { formatCurrency, formatDateIT, isRecurringActiveInYm } from './calculations.ts'
 
 const MONTH_NAMES_IT = [
   'Gennaio',
@@ -84,7 +84,7 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
   }, [ym, onClose, onChangeMonth])
 
   const detail = useMemo(() => {
-    const activeRecurring = recurring.filter((r) => r.active)
+    const activeRecurring = recurring.filter((r) => isRecurringActiveInYm(r, ym))
 
     // Voci fisse STRETTAMENTE mensili (importo reale del mese, nessuna media)
     const monthlyFixedIncome = activeRecurring
@@ -388,6 +388,8 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
                             Mensile{item.dueDay ? ` · giorno ${item.dueDay}` : ''}
+                            {item.startDate ? ` · dal ${formatDateIT(item.startDate)}` : ''}
+                            {item.endDate ? ` · fino al ${formatDateIT(item.endDate)}` : ''}
                             {item.note ? ` · ${item.note}` : ''}
                           </p>
                         </div>

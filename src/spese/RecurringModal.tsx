@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { X, Repeat, Trash2, Check } from 'lucide-react'
+import { X, Repeat, Trash2, Check, ArrowRightLeft, AlertCircle } from 'lucide-react'
 import {
   FREQUENCY_OPTIONS,
   type EntryType,
@@ -8,41 +8,61 @@ import {
 } from './types.ts'
 import { getCategoriesForType } from './categories.ts'
 import {
+  firstDayOfNextMonthIso,
   formatCurrency,
+  formatDateIT,
   getAnnualEquivalent,
   getMonthlyEquivalent,
+  isRecurringExpired,
+  nextIsoDate,
   parseItalianAmount,
+  previousIsoDate,
 } from './calculations.ts'
 
 interface RecurringModalProps {
   item: RecurringItem | null
+  renewFrom?: RecurringItem | null
   defaultType?: EntryType
   onClose: () => void
   onSave: (item: RecurringItem) => Promise<void> | void
+  onRenew?: (oldItem: RecurringItem, closeDate: string, newItem: RecurringItem) => Promise<void> | void
   onDelete?: (id: string) => Promise<void> | void
 }
 
 export const RecurringModal: React.FC<RecurringModalProps> = ({
   item,
+  renewFrom = null,
   defaultType = 'expense',
   onClose,
   onSave,
+  onRenew,
   onDelete,
 }) => {
-  const [type, setType] = useState<EntryType>(item?.type ?? defaultType)
-  const [name, setName] = useState(item?.name ?? '')
+  const isRenewMode = Boolean(renewFrom)
+  const seed = renewFrom ?? item
+  const defaultNextStart = isRenewMode ? firstDayOfNextMonthIso() : ''
+  const defaultClosePrev = isRenewMode ? previousIsoDate(defaultNextStart) : ''
+
+  const [type, setType] = useState<EntryType>(seed?.type ?? defaultType)
+  const [name, setName] = useState(seed?.name ?? '')
   const [amountStr, setAmountStr] = useState(
-    item ? item.amount.toFixed(2).replace('.', ',') : ''
+    seed ? seed.amount.toFixed(2).replace('.', ',') : ''
   )
-  const [frequency, setFrequency] = useState<RecurrenceFrequency>(item?.frequency ?? 'mensile')
+  const [frequency, setFrequency] = useState<RecurrenceFrequency>(seed?.frequency ?? 'mensile')
   const [category, setCategory] = useState(
-    item?.category ?? (defaultType === 'income' ? 'stipendio' : 'casa')
+    seed?.category ?? (defaultType === 'income' ? 'stipendio' : 'casa')
   )
-  const [dueDayStr, setDueDayStr] = useState(item?.dueDay ? String(item.dueDay) : '')
-  const [active, setActive] = useState(item ? item.active : true)
-  const [note, setNote] = useState(item?.note ?? '')
+  const [dueDayStr, setDueDayStr] = useState(seed?.dueDay ? String(seed.dueDay) : '')
+  const [closePrevDate, setClosePrevDate] = useState(defaultClosePrev)
+  const [startDate, setStartDate] = useState(
+    isRenewMode ? defaultNextStart : (item?.startDate ?? '')
+  )
+  const [endDate, setEndDate] = useState(isRenewMode ? '' : (item?.endDate ?? ''))
+  const [active, setActive] = useState(isRenewMode ? true : item ? item.active : true)
+  const [note, setNote] = useState(seed?.note ?? '')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [startDateTouched, setStartDateTouched] = useState(false)
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
@@ -94,24 +114,61 @@ export const RecurringModal: React.FC<RecurringModalProps> = ({
       dueDay = parsedDay
     }
 
+    const cleanStart = startDate.trim() || undefined
+    const cleanEnd = endDate.trim() || undefined
+
+    if (isRenewMode && renewFrom) {
+      const cleanClose = closePrevDate.trim()
+      if (!cleanClose) {
+        setError('Indica la data di chiusura della voce precedente.')
+        return
+      }
+      if (renewFrom.startDate && cleanClose < renewFrom.startDate) {
+        setError(
+          `La data di chiusura non può precedere la data di inizio della voce precedente (${formatDateIT(
+            renewFrom.startDate
+          )}).`
+        )
+        return
+      }
+      if (cleanStart && cleanStart < cleanClose) {
+        setError('La data di decorrenza della nuova voce deve essere uguale o successiva alla chiusura della precedente.')
+        return
+      }
+    }
+
+    if (cleanStart && cleanEnd && cleanEnd < cleanStart) {
+      setError('La data di scadenza non può precedere la data di inizio.')
+      return
+    }
+
     const nowIso = new Date().toISOString()
     const payload: RecurringItem = {
-      id: item?.id ?? `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      id:
+        !isRenewMode && item?.id
+          ? item.id
+          : `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       type,
       name: trimmedName,
       amount: Math.round(parsedAmount * 100) / 100,
       frequency,
       category,
       dueDay,
+      startDate: cleanStart,
+      endDate: cleanEnd,
       active,
       note: note.trim() || undefined,
-      createdAt: item?.createdAt ?? nowIso,
+      createdAt: !isRenewMode && item?.createdAt ? item.createdAt : nowIso,
       updatedAt: nowIso,
     }
 
     setSaving(true)
     try {
-      await onSave(payload)
+      if (isRenewMode && renewFrom && onRenew) {
+        await onRenew(renewFrom, closePrevDate.trim(), payload)
+      } else {
+        await onSave(payload)
+      }
       onClose()
     } catch {
       setError('Errore durante il salvataggio. Riprova.')
@@ -127,10 +184,14 @@ export const RecurringModal: React.FC<RecurringModalProps> = ({
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-2 rounded-xl bg-cyan-100 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 shrink-0">
-              <Repeat className="w-4 h-4" />
+              {isRenewMode ? <ArrowRightLeft className="w-4 h-4" /> : <Repeat className="w-4 h-4" />}
             </div>
             <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
-              {item ? 'Modifica voce fissa' : 'Nuova spesa o entrata fissa'}
+              {isRenewMode
+                ? 'Chiudi e crea nuova voce'
+                : item
+                  ? 'Modifica voce fissa'
+                  : 'Nuova spesa o entrata fissa'}
             </h2>
           </div>
           <button
@@ -144,6 +205,44 @@ export const RecurringModal: React.FC<RecurringModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          {isRenewMode && renewFrom && (
+            <div className="rounded-2xl p-3.5 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 space-y-2.5">
+              <div className="flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                <p>
+                  La voce <strong>&ldquo;{renewFrom.name}&rdquo;</strong> ({formatCurrency(renewFrom.amount)}) verrà{' '}
+                  <strong>chiusa nello storico</strong> alla data indicata sotto, senza modificare i mesi passati.
+                </p>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                  Chiudi voce precedente il *
+                </label>
+                <input
+                  type="date"
+                  value={closePrevDate}
+                  onChange={(e) => {
+                    const nextClose = e.target.value
+                    setClosePrevDate(nextClose)
+                    if (!startDateTouched && nextClose) {
+                      setStartDate(nextIsoDate(nextClose))
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-sm font-bold text-slate-900 dark:text-white focus:border-cyan-500"
+                />
+              </div>
+            </div>
+          )}
+
+          {!isRenewMode && item && isRecurringExpired(item) && (
+            <div className="rounded-2xl px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-slate-500" />
+              <span>
+                Voce scaduta il <strong>{formatDateIT(item.endDate!)}</strong>: non rientra nei conteggi attuali ma resta nello storico.
+              </span>
+            </div>
+          )}
+
           {/* Tipo: Uscita / Entrata */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
             <button
@@ -273,6 +372,42 @@ export const RecurringModal: React.FC<RecurringModalProps> = ({
             </div>
           </div>
 
+          {/* Periodo di validità: Data inizio e Scadenza (fine conteggio) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {isRenewMode ? 'Nuova voce attiva dal *' : 'Data inizio (opz.)'}
+              </label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDateTouched(true)
+                  setStartDate(e.target.value)
+                }}
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white focus:border-cyan-500"
+              />
+              <p className="text-[11px] text-slate-400">
+                Prima di questa data non viene conteggiata
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Scadenza / Fine conteggio (opz.)
+              </label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white focus:border-cyan-500"
+              />
+              <p className="text-[11px] text-slate-400">
+                Oltre questa data termina il conteggio
+              </p>
+            </div>
+          </div>
+
           {/* Note */}
           <div className="space-y-1">
             <label className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -317,7 +452,7 @@ export const RecurringModal: React.FC<RecurringModalProps> = ({
 
           {/* Azioni */}
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            {item && onDelete ? (
+            {!isRenewMode && item && onDelete ? (
               <button
                 type="button"
                 onClick={async () => {
@@ -348,7 +483,13 @@ export const RecurringModal: React.FC<RecurringModalProps> = ({
                 disabled={saving}
                 className="px-5 py-2 rounded-xl text-sm font-extrabold bg-gradient-to-r from-cyan-600 to-teal-500 text-white shadow-sm hover:opacity-95 transition cursor-pointer disabled:opacity-60"
               >
-                {saving ? 'Salvataggio...' : item ? 'Salva modifiche' : 'Aggiungi'}
+                {saving
+                  ? 'Salvataggio...'
+                  : isRenewMode
+                    ? 'Chiudi e crea nuova'
+                    : item
+                      ? 'Salva modifiche'
+                      : 'Aggiungi'}
               </button>
             </div>
           </div>
